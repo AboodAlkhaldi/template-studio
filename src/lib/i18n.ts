@@ -47,6 +47,8 @@ const STRINGS = {
   settingsNote: { ar: 'تُحفظ على هذا الجهاز فقط.', tr: 'Yalnızca bu cihazda saklanır.' },
   close: { ar: 'إغلاق', tr: 'Kapat' },
   logout: { ar: 'خروج', tr: 'Çıkış' },
+  themeLight: { ar: 'الوضع الفاتح', tr: 'Açık tema' },
+  themeDark: { ar: 'الوضع الداكن', tr: 'Koyu tema' },
   login: { ar: 'تسجيل الدخول', tr: 'Giriş yap' },
   username: { ar: 'اسم المستخدم', tr: 'Kullanıcı adı' },
   password: { ar: 'كلمة المرور', tr: 'Şifre' },

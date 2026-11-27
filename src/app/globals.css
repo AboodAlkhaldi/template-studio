@@ -1,15 +1,48 @@
+/* Site interface colours. The generated post images do not use these — they are drawn on the canvas. */
 :root {
   --forest: #0c2118;
   --forest-2: #15382a;
   --salmon: #e79a94;
   --red: #c70204;
-  --ink: #141414;
-  --muted: #5b5b57;
-  --line: #e2e1dc;
-  --paper: #f4f3ef;
-  --card: #ffffff;
   --radius: 14px;
   --font-ui: var(--font-plex), var(--font-plex-ar), system-ui, sans-serif;
+
+  /* light */
+  --bg: #f4f3ef;
+  --surface: #ffffff;
+  --surface-2: #e8e7e2;
+  --line: #e2e1dc;
+  --ink: #141414;
+  --label: #2f2f2c;
+  --muted: #5b5b57;
+  --input-bg: #ffffff;
+  --accent: #0c2118; /* primary button / selected choice */
+  --accent-ink: #ffffff;
+  --focus: #0c2118;
+  --danger: #c70204;
+  --topbar: #0c2118;
+  --actionbar: rgba(244, 243, 239, 0.96);
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --bg: #0a1410;
+  --surface: #12201a;
+  --surface-2: #0d1813;
+  --line: #26392f;
+  --ink: #ecefed;
+  --label: #d5ddd9;
+  --muted: #a3b0a9;
+  --input-bg: #0d1813;
+  --accent: #e79a94;
+  --accent-ink: #0c2118;
+  --focus: #e79a94;
+  --danger: #ff8a82;
+  --topbar: #07110c;
+  --actionbar: rgba(10, 20, 16, 0.96);
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  color-scheme: dark;
 }
 
 * {
@@ -19,7 +52,7 @@
 html,
 body {
   margin: 0;
-  background: var(--paper);
+  background: var(--bg);
   color: var(--ink);
   font-family: var(--font-ui);
   -webkit-text-size-adjust: 100%;
@@ -40,10 +73,11 @@ select {
   z-index: 20;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   padding: 10px 16px;
-  background: var(--forest);
+  background: var(--topbar);
   color: #fff;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 .topbar .brand {
   display: flex;
@@ -52,6 +86,12 @@ select {
   font-weight: 700;
   font-size: 17px;
   margin-inline-end: auto;
+  min-width: 0;
+}
+.topbar .brand span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .topbar .brand img {
   width: 36px;
@@ -60,12 +100,14 @@ select {
   background: #fdfdfd;
   padding: 3px;
   object-fit: contain;
+  flex: none;
 }
 .seg {
   display: inline-flex;
   border: 1px solid rgba(255, 255, 255, 0.35);
   border-radius: 999px;
   overflow: hidden;
+  flex: none;
 }
 .seg button {
   min-height: 36px;
@@ -88,6 +130,17 @@ select {
   background: transparent;
   color: inherit;
   cursor: pointer;
+  flex: none;
+}
+.icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  padding: 0;
+}
+.icon-btn svg {
+  width: 18px;
+  height: 18px;
 }
 
 /* ---------- template picker ---------- */
@@ -109,7 +162,7 @@ select {
   padding: 8px 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: var(--card);
+  background: var(--surface);
   cursor: pointer;
 }
 .picker button small {
@@ -117,8 +170,8 @@ select {
   font-size: 12px;
 }
 .picker button[aria-pressed='true'] {
-  border-color: var(--forest);
-  box-shadow: inset 0 0 0 2px var(--forest);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 2px var(--accent);
   font-weight: 700;
 }
 
@@ -151,7 +204,8 @@ select {
 .preview-frame {
   display: flex;
   justify-content: center;
-  background: #e8e7e2;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 12px;
 }
@@ -161,7 +215,7 @@ select {
   max-width: 100%;
   max-height: 72vh;
   border-radius: 6px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+  box-shadow: var(--shadow);
   background: #8a8a86;
 }
 .hint {
@@ -177,7 +231,7 @@ select {
   gap: 16px;
 }
 .card {
-  background: var(--card);
+  background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 16px;
@@ -206,12 +260,12 @@ select {
   min-height: 44px;
   padding: 0 14px;
   border: 0;
-  background: #fff;
+  background: var(--input-bg);
   cursor: pointer;
 }
 .choice button[aria-pressed='true'] {
-  background: var(--forest);
-  color: #fff;
+  background: var(--accent);
+  color: var(--accent-ink);
   font-weight: 600;
 }
 
@@ -223,7 +277,7 @@ select {
 .field label {
   font-size: 13px;
   font-weight: 600;
-  color: #2f2f2c;
+  color: var(--label);
 }
 .field label .opt {
   font-weight: 400;
@@ -236,7 +290,7 @@ select {
   padding: 10px 12px;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: #fff;
+  background: var(--input-bg);
 }
 .field textarea {
   min-height: 84px;
@@ -244,7 +298,7 @@ select {
 }
 .field input:focus,
 .field textarea:focus {
-  outline: 2px solid var(--forest);
+  outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
 .counter {
@@ -258,21 +312,27 @@ select {
   padding: 0 16px;
   border-radius: 10px;
   border: 1px solid var(--line);
-  background: #fff;
+  background: var(--input-bg);
   cursor: pointer;
 }
 .btn.primary {
-  background: var(--forest);
-  border-color: var(--forest);
-  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
   font-weight: 700;
 }
 .btn.danger {
-  color: var(--red);
+  color: var(--danger);
 }
 .btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+.btn:focus-visible,
+.choice button:focus-visible,
+.picker button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 .file-btn {
   position: relative;
@@ -293,7 +353,7 @@ select {
 }
 .zoom input {
   flex: 1;
-  accent-color: var(--forest);
+  accent-color: var(--accent);
 }
 
 .member {
@@ -332,7 +392,7 @@ select {
   flex-direction: column;
   gap: 6px;
   padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
-  background: rgba(244, 243, 239, 0.96);
+  background: var(--actionbar);
   border-top: 1px solid var(--line);
 }
 .actionbar .row {
@@ -352,7 +412,7 @@ select {
 }
 .error {
   margin: 0;
-  color: var(--red);
+  color: var(--danger);
   font-size: 14px;
   text-align: center;
 }
@@ -362,7 +422,7 @@ select {
   position: fixed;
   inset: 0;
   z-index: 40;
-  background: rgba(0, 0, 0, 0.4);
+  background: rgba(0, 0, 0, 0.55);
   display: grid;
   place-items: center;
   padding: 16px;
@@ -381,7 +441,8 @@ select {
 }
 .login-card {
   width: min(380px, 100%);
-  background: #fff;
+  background: var(--surface);
+  border: 1px solid var(--line);
   border-radius: 18px;
   padding: 28px 24px;
   display: flex;
@@ -410,8 +471,8 @@ select {
   border-color: var(--line);
 }
 .login-lang .seg button[aria-pressed='true'] {
-  background: var(--forest);
-  color: #fff;
+  background: var(--accent);
+  color: var(--accent-ink);
 }
 
 .center-msg {

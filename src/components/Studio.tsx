@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Preview, { clampPhoto } from './Preview'
 import { amiri, playfair, plex, plexAr } from '@/lib/fonts'
 import { useLang } from '@/lib/i18n'
+import { useTheme } from '@/lib/theme'
 import { fileToImage, loadAssets } from '@/lib/render/assets'
 import { emptyPhoto, SIZES, type Assets, type FontFamilies, type Member, type PhotoState, type Settings, type SizeKey, type StyleKey } from '@/lib/render/types'
 import { defaultValues, missingFields, templateById, TEMPLATES, type Values } from '@/lib/templates'
@@ -48,6 +49,7 @@ async function loadFonts() {
 
 export default function Studio() {
   const { lang, setLang, t } = useLang()
+  const { theme, setTheme } = useTheme()
   const [assets, setAssets] = useState<Assets | null>(null)
   const [fontsReady, setFontsReady] = useState(false)
   const [loadError, setLoadError] = useState(false)
@@ -223,6 +225,24 @@ export default function Studio() {
             TR
           </button>
         </div>
+        <button
+          type="button"
+          className="ghost icon-btn"
+          aria-label={theme === 'dark' ? t('themeLight') : t('themeDark')}
+          title={theme === 'dark' ? t('themeLight') : t('themeDark')}
+          onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+        >
+          {theme === 'dark' ? (
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+            </svg>
+          ) : (
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
+          )}
+        </button>
         <button type="button" className="ghost" onClick={() => setShowSettings(true)}>
           {t('settings')}
         </button>
