@@ -1,0 +1,125 @@
+"""Build the static assets the renderer uses.
+
+Run from the project root:  python3 scripts/generate_assets.py
+Needs Pillow (pip install pillow).
+
+Inputs  (assets-src/):
+  texture-strip.jpg   the people-free strip of the green smoke texture (from the team post)
+  logo-emblem.png     the logo emblem on its near-white background
+
+Outputs (public/):
+  brand/emblem.png
+  textures/green.jpg, textures/grey.jpg      1080 x 1920 (posts use the top 1350 px)
+  masks/<shape>-post.png, masks/<shape>-story.png
+      white + alpha; alpha is the soft shadow shape. The renderer fills the shape with
+      either the texture or solid green. Shape geometry MUST match src/lib/render/shapes.ts.
+"""
+from pathlib import Path
+from PIL import Image, ImageDraw, ImageFilter, ImageEnhance, ImageOps
+
+ROOT = Path(__file__).resolve().parent.parent
+SRC = ROOT / "assets-src"
+OUT = ROOT / "public"
+
+W = 1080
+POST_H, STORY_H = 1350, 1920
+STORY_DY = STORY_H - POST_H - 200          # bottom-anchored shapes rise 200 px in stories (safe zone)
+STORY_TOP_DY = 200                         # top-anchored shapes move down to clear the top safe zone
+CONGRATS_SY = (STORY_H - 200) / POST_H     # congrats oval stretches but keeps the bottom safe zone
+PAD = 160
+
+
+def texture():
+    strip = Image.open(SRC / "texture-strip.jpg").convert("RGB").resize((W, 370), Image.LANCZOS)
+    full = Image.new("RGB", (W, STORY_H))
+    ramp = Image.new("L", (W, 370), 255)
+    d = ImageDraw.Draw(ramp)
+    overlap = 90
+    for y in range(overlap):
+        d.line([(0, y), (W, y)], fill=int(255 * y / overlap))
+    y, i = 0, 0
+    while y < STORY_H:
+        tile = ImageOps.mirror(strip) if i % 2 else strip
+        if i == 0:
+            full.paste(tile, (0, 0))
+        else:
+            full.paste(tile, (0, y), ramp)
+        y += 280
+        i += 1
+    green = ImageEnhance.Brightness(full).enhance(0.82)
+    grey = ImageEnhance.Brightness(ImageOps.grayscale(green).convert("RGB")).enhance(0.75)
+    (OUT / "textures").mkdir(parents=True, exist_ok=True)
+    green.save(OUT / "textures/green.jpg", quality=85, optimize=True)
+    grey.save(OUT / "textures/grey.jpg", quality=85, optimize=True)
+
+
+def bez(p0, p1, p2, p3, tf, n=240):
+    pts = []
+    for k in range(n + 1):
+        t = k / n
+        u = 1 - t
+        x = u**3 * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t**3 * p3[0]
+        y = u**3 * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t**3 * p3[1]
+        x, y = tf(x, y)
+        pts.append((x + PAD, y + PAD))
+    return pts
+
+
+def mask(name, story):
+    H = STORY_H if story else POST_H
+    Wp, Hp = W + 2 * PAD, H + 2 * PAD
+    m = Image.new("L", (Wp, Hp), 0)
+    d = ImageDraw.Draw(m)
+    shift = (lambda x, y: (x, y + STORY_DY)) if story else (lambda x, y: (x, y))
+
+    def bottom(c, tf=shift):
+        pts = bez(*c, tf)
+        return [(0, pts[0][1])] + pts + [(Wp, pts[-1][1]), (Wp, Hp), (0, Hp)]
+
+    blur = 30
+    if name == "visit":
+        d.polygon(bottom(((-120, 1110), (300, 1040), (780, 1020), (1200, 1070))), fill=255)
+    elif name == "invite":
+        d.polygon(bottom(((-120, 1240), (300, 1200), (620, 990), (1200, 820))), fill=255)
+    elif name == "recap":
+        blur = 26
+        d.polygon(bottom(((-120, 1190), (300, 1160), (780, 1150), (1200, 1170))), fill=255)
+    elif name == "announce":
+        sy = H / POST_H
+        pts = bez((650, -60), (540, 350), (540, 950), (660, 1410), lambda x, y: (x, y * sy))
+        d.polygon([(pts[0][0], 0)] + pts + [(pts[-1][0], Hp), (Wp, Hp), (Wp, 0)], fill=255)
+    elif name == "congrats":
+        blur = 34
+        sy = CONGRATS_SY if story else 1
+        d.rectangle((0, 0, Wp, Hp), fill=255)
+        d.ellipse((20 + PAD, -70 * sy + PAD, 1060 + PAD, 1070 * sy + PAD), fill=0)
+    elif name == "eid":
+        d.polygon(bottom(((-120, 960), (220, 1110), (860, 1110), (1200, 960))), fill=255)
+    elif name == "national":
+        tdy = STORY_TOP_DY if story else 0
+        top = bez((-120, 150), (300, 185), (780, 190), (1200, 150), lambda x, y: (x, y + tdy))
+        d.polygon([(0, 0), (Wp, 0), (Wp, top[-1][1])] + list(reversed(top)) + [(0, top[0][1])], fill=255)
+        d.polygon(bottom(((-120, 1120), (300, 1075), (780, 1065), (1200, 1095))), fill=255)
+    elif name == "condolence":
+        d.polygon(bottom(((-120, 1080), (300, 1068), (780, 1068), (1200, 1080))), fill=255)
+    else:
+        raise ValueError(name)
+
+    m = m.filter(ImageFilter.GaussianBlur(blur)).crop((PAD, PAD, PAD + W, PAD + H))
+    out = Image.merge("LA", (Image.new("L", (W, H), 255), m))
+    (OUT / "masks").mkdir(parents=True, exist_ok=True)
+    out.save(OUT / f"masks/{name}-{'story' if story else 'post'}.png", optimize=True)
+
+
+def emblem():
+    (OUT / "brand").mkdir(parents=True, exist_ok=True)
+    Image.open(SRC / "logo-emblem.png").save(OUT / "brand/emblem.png", optimize=True)
+
+
+if __name__ == "__main__":
+    texture()
+    emblem()
+    for shape in ["visit", "invite", "recap", "announce", "congrats", "eid", "national", "condolence"]:
+        mask(shape, False)
+        mask(shape, True)
+    print("done")
