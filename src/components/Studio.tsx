@@ -1,19 +1,35 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import MemberCrop from './MemberCrop'
 import Preview, { clampPhoto } from './Preview'
 import { amiri, playfair, plex, plexAr } from '@/lib/fonts'
 import { useLang } from '@/lib/i18n'
 import { useTheme } from '@/lib/theme'
 import { fileToImage, loadAssets } from '@/lib/render/assets'
-import { emptyPhoto, SIZES, type Assets, type FontFamilies, type LogoMode, type Member, type PhotoState, type Settings, type SizeKey, type StyleKey } from '@/lib/render/types'
-import { defaultValues, missingFields, templateById, TEMPLATES, type Values } from '@/lib/templates'
+import { canvasToBlob, renderPost, type RenderArgs } from '@/lib/render/render'
+import {
+  emptyPhoto,
+  SIZES,
+  type Assets,
+  type FileFormat,
+  type FontFamilies,
+  type LogoMode,
+  type Member,
+  type PhotoState,
+  type Settings,
+  type SizeKey,
+  type StyleKey,
+} from '@/lib/render/types'
+import { defaultValues, missingFields, RECAP_SLIDE, templateById, TEMPLATES, type Values } from '@/lib/templates'
 
 const SETTINGS_KEY = 'ts_settings'
+const DRAFT_KEY = 'ts_draft_v1'
 const DEFAULT_SETTINGS: Settings = { city: 'Kütahya', handle: '' }
+const MAX_SLIDES = 9 // extra photos after the first → at most 10 images per carousel
 
 let memberSeq = 0
-const newMember = (roleAr = '', roleTr = ''): Member => ({ id: `m${++memberSeq}`, roleAr, roleTr, name: '', photo: null })
+const newMember = (roleAr = '', roleTr = '', name = ''): Member => ({ id: `m${++memberSeq}`, roleAr, roleTr, name, photo: null, zoom: 1, fx: 0.5, fy: 0.2 })
 
 // Roles from the current Kütahya team post; names are left empty on purpose.
 const defaultMembers = (): Member[] => [
@@ -47,6 +63,19 @@ async function loadFonts() {
   await document.fonts.ready
 }
 
+/** What is remembered on this device between visits. Photos are not stored (too large). */
+interface Draft {
+  tid: string
+  size: SizeKey
+  style: StyleKey
+  logoMode: LogoMode
+  format: FileFormat
+  values: Record<string, Values>
+  members: { roleAr: string; roleTr: string; name: string }[]
+}
+
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
 export default function Studio() {
   const { lang, setLang, t } = useLang()
   const { theme, setTheme } = useTheme()
@@ -58,21 +87,31 @@ export default function Studio() {
   const [size, setSize] = useState<SizeKey>('post')
   const [style, setStyle] = useState<StyleKey>('textured')
   const [logoMode, setLogoMode] = useState<LogoMode>('auto')
+  const [format, setFormat] = useState<FileFormat>('png')
   const [values, setValues] = useState<Record<string, Values>>(() => Object.fromEntries(TEMPLATES.map((d) => [d.id, defaultValues(d)])))
   const [photos, setPhotos] = useState<Record<string, PhotoState>>({})
+  const [slides, setSlides] = useState<PhotoState[]>([]) // recap carousel: photos after the first
+  const [active, setActive] = useState(0) // 0 = first slide (the recap design), 1.. = extra slides
   const [members, setMembers] = useState<Member[]>(defaultMembers)
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS)
   const [showSettings, setShowSettings] = useState(false)
   const [missing, setMissing] = useState<string[]>([])
   const [photoError, setPhotoError] = useState(false)
   const [canShare, setCanShare] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [thumbs, setThumbs] = useState<Record<string, string>>({})
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const hydrated = useRef(false)
 
   const def = templateById(tid)
   const v = values[tid]
-  const photo = photos[tid] ?? emptyPhoto()
+  const isCarousel = tid === 'recap' && slides.length > 0
+  const onSlide = tid === 'recap' && active > 0 && active <= slides.length
+  const mainPhoto = photos[tid] ?? emptyPhoto()
+  const photo = onSlide ? slides[active - 1] : mainPhoto
   const { w: W, h: H } = SIZES[size]
 
+  // ----- load assets, fonts, saved settings and draft -----
   useEffect(() => {
     loadAssets().then(setAssets, () => setLoadError(true))
     loadFonts().then(
@@ -86,6 +125,29 @@ export default function Studio() {
       /* ignore bad saved settings */
     }
     try {
+      const d = JSON.parse(window.localStorage.getItem(DRAFT_KEY) ?? 'null') as Partial<Draft> | null
+      if (d) {
+        if (d.tid && TEMPLATES.some((x) => x.id === d.tid)) setTid(d.tid)
+        if (d.size === 'post' || d.size === 'story') setSize(d.size)
+        if (d.style === 'textured' || d.style === 'solid') setStyle(d.style)
+        if (d.logoMode === 'auto' || d.logoMode === 'light' || d.logoMode === 'dark') setLogoMode(d.logoMode)
+        if (d.format === 'png' || d.format === 'jpeg') setFormat(d.format)
+        if (d.values) {
+          setValues((cur) => {
+            const next = { ...cur }
+            for (const x of TEMPLATES) if (d.values?.[x.id]) next[x.id] = { ...cur[x.id], ...d.values[x.id] }
+            return next
+          })
+        }
+        if (Array.isArray(d.members) && d.members.length) {
+          setMembers(d.members.map((m) => newMember(String(m.roleAr ?? ''), String(m.roleTr ?? ''), String(m.name ?? ''))))
+        }
+      }
+    } catch {
+      /* ignore a broken draft */
+    }
+    hydrated.current = true
+    try {
       const probe = new File([new Blob(['x'])], 'x.png', { type: 'image/png' })
       setCanShare(typeof navigator.canShare === 'function' && navigator.canShare({ files: [probe] }))
     } catch {
@@ -93,22 +155,47 @@ export default function Studio() {
     }
   }, [])
 
-  useEffect(() => setMissing([]), [tid])
+  // ----- remember text and choices on this device -----
+  useEffect(() => {
+    if (!hydrated.current) return
+    const id = setTimeout(() => {
+      const draft: Draft = { tid, size, style, logoMode, format, values, members: members.map(({ roleAr, roleTr, name }) => ({ roleAr, roleTr, name })) }
+      try {
+        window.localStorage.setItem(DRAFT_KEY, JSON.stringify(draft))
+      } catch {
+        /* storage full or blocked — not critical */
+      }
+    }, 400)
+    return () => clearTimeout(id)
+  }, [tid, size, style, logoMode, format, values, members])
+
+  useEffect(() => {
+    setMissing([])
+    setActive(0)
+  }, [tid])
 
   const saveSettings = (s: Settings) => {
     setSettings(s)
     window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(s))
   }
 
-  const setPhoto = useCallback((p: PhotoState) => setPhotos((all) => ({ ...all, [tid]: p })), [tid])
+  /** Updates whichever photo is on screen: the template's photo, or the selected carousel slide. */
+  const setPhoto = useCallback(
+    (p: PhotoState) => {
+      if (tid === 'recap' && active > 0) setSlides((all) => all.map((s, i) => (i === active - 1 ? p : s)))
+      else setPhotos((all) => ({ ...all, [tid]: p }))
+    },
+    [tid, active],
+  )
 
-  // Switching post ↔ story keeps the photo but re-clamps it to the new frame.
+  // Switching post ↔ story keeps the photos but re-clamps them to the new frame.
   useEffect(() => {
     setPhotos((all) => {
       const p = all[tid]
       if (!p?.img) return all
       return { ...all, [tid]: clampPhoto(p, W, H) }
     })
+    setSlides((all) => all.map((s) => clampPhoto(s, W, H)))
   }, [size, tid, W, H])
 
   async function pickPhoto(file: File | undefined) {
@@ -123,8 +210,34 @@ export default function Studio() {
     }
   }
 
+  async function addSlides(files: FileList | null) {
+    if (!files?.length) return
+    setPhotoError(false)
+    const room = MAX_SLIDES - slides.length
+    const picked = Array.from(files).slice(0, Math.max(0, room))
+    const loaded: PhotoState[] = []
+    for (const f of picked) {
+      try {
+        loaded.push({ img: await fileToImage(f), zoom: 1, ox: 0, oy: 0 })
+      } catch {
+        setPhotoError(true)
+      }
+    }
+    if (loaded.length) setSlides((all) => [...all, ...loaded])
+  }
+
+  function removeSlide(i: number) {
+    setSlides((all) => all.filter((_, j) => j !== i))
+    setActive(0)
+  }
+
   const setField = (key: string, value: string) => {
     setValues((all) => ({ ...all, [tid]: { ...all[tid], [key]: value } }))
+    setMissing([])
+  }
+
+  const resetTexts = () => {
+    setValues((all) => ({ ...all, [tid]: defaultValues(def) }))
     setMissing([])
   }
 
@@ -144,56 +257,97 @@ export default function Studio() {
   async function memberPhoto(id: string, file: File | undefined) {
     if (!file) return
     try {
-      updateMember(id, { photo: await fileToImage(file) })
+      updateMember(id, { photo: await fileToImage(file), zoom: 1, fx: 0.5, fy: 0.2 })
     } catch {
       setPhotoError(true)
     }
   }
 
+  // ----- thumbnails for the template picker -----
+  useEffect(() => {
+    if (!assets || !fontsReady) return
+    const big = document.createElement('canvas')
+    const small = document.createElement('canvas')
+    small.width = 96
+    small.height = 120
+    const g = small.getContext('2d')
+    if (!g) return
+    const out: Record<string, string> = {}
+    for (const d of TEMPLATES) {
+      renderPost(big, { def: d, size: 'post', style, logoMode: 'auto', values: defaultValues(d), photo: emptyPhoto(), members: defaultMembers(), settings, assets, fonts: FONTS })
+      g.drawImage(big, 0, 0, small.width, small.height)
+      out[d.id] = small.toDataURL('image/jpeg', 0.8)
+    }
+    setThumbs(out)
+  }, [assets, fontsReady, style, settings])
+
   // ----- export -----
-  function fileName() {
+  function fileBase() {
     const d = new Date()
     const p = (n: number) => String(n).padStart(2, '0')
-    return `fodern-${tid}-${size}-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.png`
+    return `fodern-${tid}-${size}-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`
   }
 
   function check(): boolean {
-    const miss = missingFields(def, v, photo, members)
+    const miss = missingFields(def, v, mainPhoto, members)
     setMissing(miss)
     return miss.length === 0
   }
 
-  function toBlob(): Promise<Blob | null> {
-    return new Promise((resolve) => {
-      const c = canvasRef.current
-      if (!c) return resolve(null)
-      c.toBlob((b) => resolve(b), 'image/png')
-    })
+  /** Renders every image to export: one, or every slide of a recap carousel (in order). */
+  async function buildFiles(): Promise<File[]> {
+    if (!assets) return []
+    const common: Omit<RenderArgs, 'def' | 'values' | 'photo'> = { size, style, logoMode, members, settings, assets, fonts: FONTS }
+    const ext = format === 'jpeg' ? 'jpg' : 'png'
+    const type = format === 'jpeg' ? 'image/jpeg' : 'image/png'
+    const base = fileBase()
+    const c = document.createElement('canvas')
+    const files: File[] = []
+    renderPost(c, { ...common, def, values: v, photo: mainPhoto })
+    const first = await canvasToBlob(c, format)
+    if (!first) return []
+    if (!isCarousel) return [new File([first], `${base}.${ext}`, { type })]
+    const total = slides.length + 1
+    files.push(new File([first], `${base}-1.${ext}`, { type }))
+    for (let i = 0; i < slides.length; i++) {
+      renderPost(c, { ...common, def: RECAP_SLIDE, values: { index: String(i + 2), total: String(total) }, photo: slides[i] })
+      const b = await canvasToBlob(c, format)
+      if (b) files.push(new File([b], `${base}-${i + 2}.${ext}`, { type }))
+    }
+    return files
   }
 
   async function download() {
     if (!check()) return
-    const blob = await toBlob()
-    if (!blob) return
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = fileName()
-    document.body.appendChild(a)
-    a.click()
-    a.remove()
-    setTimeout(() => URL.revokeObjectURL(url), 10000)
+    setBusy(true)
+    try {
+      const files = await buildFiles()
+      for (const f of files) {
+        const url = URL.createObjectURL(f)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = f.name
+        document.body.appendChild(a)
+        a.click()
+        a.remove()
+        setTimeout(() => URL.revokeObjectURL(url), 15000)
+        if (files.length > 1) await pause(500) // browsers drop rapid back-to-back downloads
+      }
+    } finally {
+      setBusy(false)
+    }
   }
 
   async function share() {
     if (!check()) return
-    const blob = await toBlob()
-    if (!blob) return
-    const file = new File([blob], fileName(), { type: 'image/png' })
+    setBusy(true)
     try {
-      await navigator.share({ files: [file] })
+      const files = await buildFiles()
+      if (files.length) await navigator.share({ files })
     } catch {
       /* user closed the share sheet */
+    } finally {
+      setBusy(false)
     }
   }
 
@@ -210,6 +364,7 @@ export default function Studio() {
   })
 
   const ready = assets && fontsReady
+  const exportCount = isCarousel ? slides.length + 1 : 1
 
   return (
     <>
@@ -255,6 +410,7 @@ export default function Studio() {
       <nav className="picker" aria-label={t('chooseTemplate')}>
         {TEMPLATES.map((d) => (
           <button key={d.id} type="button" aria-pressed={d.id === tid} onClick={() => setTid(d.id)}>
+            {thumbs[d.id] ? <img src={thumbs[d.id]} alt="" /> : <span className="thumb-ph" aria-hidden="true" />}
             <span>{d.label[lang]}</span>
             <small>{d.label[lang === 'ar' ? 'tr' : 'ar']}</small>
           </button>
@@ -263,17 +419,26 @@ export default function Studio() {
 
       <main className="workspace">
         <section className="preview-col">
+          {tid === 'recap' && slides.length > 0 && (
+            <div className="slides" role="group" aria-label={t('carousel')}>
+              {[mainPhoto, ...slides].map((_, i) => (
+                <button key={i} type="button" aria-pressed={active === i} onClick={() => setActive(i)}>
+                  {i === 0 ? `1 · ${t('main')}` : i + 1}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="preview-frame">
             {loadError ? (
               <p className="center-msg">{t('loadError')}</p>
             ) : ready ? (
               <Preview
                 canvasRef={canvasRef}
-                def={def}
+                def={onSlide ? RECAP_SLIDE : def}
                 size={size}
                 style={style}
                 logoMode={logoMode}
-                values={v}
+                values={onSlide ? { index: String(active + 1), total: String(slides.length + 1) } : v}
                 photo={photo}
                 members={members}
                 settings={settings}
@@ -323,11 +488,20 @@ export default function Studio() {
             <p className="hint" style={{ textAlign: 'start' }}>
               {t('logoHint')}
             </p>
+            <h2>{t('format')}</h2>
+            <div className="choice" role="group" aria-label={t('format')}>
+              <button type="button" aria-pressed={format === 'png'} onClick={() => setFormat('png')}>
+                {t('formatPng')}
+              </button>
+              <button type="button" aria-pressed={format === 'jpeg'} onClick={() => setFormat('jpeg')}>
+                {t('formatJpeg')}
+              </button>
+            </div>
           </div>
 
           {def.photo !== 'none' && (
             <div className="card">
-              <h2>{def.photo === 'optional' ? t('photoOptional') : t('photo')}</h2>
+              <h2>{def.photo === 'optional' ? t('photoOptional') : onSlide ? `${t('slide')} ${active + 1}` : t('photo')}</h2>
               <div className="row">
                 <label className="btn file-btn">
                   {photo.img ? t('changePhoto') : t('choosePhoto')}
@@ -341,6 +515,11 @@ export default function Studio() {
                     {def.photo === 'optional' && (
                       <button type="button" className="btn danger" onClick={() => setPhoto(emptyPhoto())}>
                         {t('removePhoto')}
+                      </button>
+                    )}
+                    {onSlide && (
+                      <button type="button" className="btn danger" onClick={() => removeSlide(active - 1)}>
+                        {t('removeSlide')}
                       </button>
                     )}
                   </>
@@ -360,12 +539,31 @@ export default function Studio() {
                   />
                 </div>
               )}
+              {tid === 'recap' && (
+                <>
+                  <h2>{t('carousel')}</h2>
+                  <p className="hint" style={{ textAlign: 'start' }}>
+                    {t('carouselHint')}
+                  </p>
+                  <div className="row">
+                    <label className="btn file-btn" aria-disabled={slides.length >= MAX_SLIDES}>
+                      {t('addSlides')} ({slides.length}/{MAX_SLIDES})
+                      <input type="file" accept="image/*" multiple disabled={slides.length >= MAX_SLIDES} onChange={(e) => addSlides(e.target.files)} />
+                    </label>
+                  </div>
+                </>
+              )}
               {photoError && <p className="error">{t('photoError')}</p>}
             </div>
           )}
 
           <div className="card">
-            <h2>{t('texts')}</h2>
+            <div className="card-head">
+              <h2>{t('texts')}</h2>
+              <button type="button" className="link-btn" onClick={resetTexts}>
+                {t('resetTexts')}
+              </button>
+            </div>
             {def.fields.map((f) => {
               const id = `f-${tid}-${f.key}`
               const val = v[f.key] ?? ''
@@ -385,17 +583,20 @@ export default function Studio() {
                 </div>
               )
             })}
+            <p className="hint" style={{ textAlign: 'start' }}>
+              {t('draftNote')}
+            </p>
           </div>
 
           {def.team && (
             <div className="card">
               <h2>{t('members')}</h2>
               <p className="hint" style={{ textAlign: 'start' }}>
-                {t('teamHint')}
+                {t('teamHint')} {t('memberCropHint')}
               </p>
               {members.map((m, i) => (
                 <div className="member" key={m.id}>
-                  {m.photo ? <img className="thumb" src={m.photo.src} alt="" /> : <div className="thumb" aria-hidden="true" />}
+                  <MemberCrop member={m} zoomLabel={`${t('zoom')} — ${m.name || t('member') + ' ' + (i + 1)}`} onChange={(p) => updateMember(m.id, p)} />
                   <div className="fields">
                     <div className="field">
                       <label htmlFor={`${m.id}-ra`}>{t('roleAr')}</label>
@@ -442,11 +643,11 @@ export default function Studio() {
               </p>
             )}
             <div className="row">
-              <button type="button" className="btn primary" disabled={!ready} onClick={download}>
-                {t('download')}
+              <button type="button" className="btn primary" disabled={!ready || busy} onClick={download}>
+                {busy ? t('loading') : exportCount > 1 ? `${t('downloadAll')} (${exportCount})` : t('download')}
               </button>
               {canShare && (
-                <button type="button" className="btn" disabled={!ready} onClick={share}>
+                <button type="button" className="btn" disabled={!ready || busy} onClick={share}>
                   {t('share')}
                 </button>
               )}
@@ -465,7 +666,7 @@ export default function Studio() {
             </div>
             <div className="field">
               <label htmlFor="s-handle">{t('handle')}</label>
-              <input id="s-handle" dir="ltr" maxLength={30} placeholder="@"value={settings.handle} onChange={(e) => saveSettings({ ...settings, handle: e.target.value })} />
+              <input id="s-handle" dir="ltr" maxLength={30} placeholder="@" value={settings.handle} onChange={(e) => saveSettings({ ...settings, handle: e.target.value })} />
             </div>
             <p className="hint" style={{ textAlign: 'start' }}>
               {t('settingsNote')}

@@ -2,21 +2,11 @@
 
 import { useEffect, useRef } from 'react'
 import { coverRect } from '@/lib/render/common'
-import { SIZES, type Assets, type FontFamilies, type LogoMode, type Member, type PhotoState, type Settings, type SizeKey, type StyleKey } from '@/lib/render/types'
-import type { TemplateDef, Values } from '@/lib/templates'
+import { renderPost, type RenderArgs } from '@/lib/render/render'
+import { SIZES, type PhotoState } from '@/lib/render/types'
 
-interface Props {
+interface Props extends RenderArgs {
   canvasRef: React.RefObject<HTMLCanvasElement | null>
-  def: TemplateDef
-  size: SizeKey
-  style: StyleKey
-  logoMode: LogoMode
-  values: Values
-  photo: PhotoState
-  members: Member[]
-  settings: Settings
-  assets: Assets
-  fonts: FontFamilies
   onPhoto: (p: PhotoState) => void
 }
 
@@ -30,7 +20,8 @@ export function clampPhoto(p: PhotoState, W: number, H: number): PhotoState {
   return { ...p, zoom, ox: r.ox, oy: r.oy }
 }
 
-export default function Preview({ canvasRef, def, size, style, logoMode, values, photo, members, settings, assets, fonts, onPhoto }: Props) {
+export default function Preview({ canvasRef, onPhoto, ...args }: Props) {
+  const { def, size, style, logoMode, values, photo, members, settings, assets, fonts } = args
   const { w: W, h: H } = SIZES[size]
   const photoRef = useRef(photo)
   photoRef.current = photo
@@ -41,15 +32,8 @@ export default function Preview({ canvasRef, def, size, style, logoMode, values,
   useEffect(() => {
     const c = canvasRef.current
     if (!c) return
-    if (c.width !== W) c.width = W
-    if (c.height !== H) c.height = H
-    const ctx = c.getContext('2d')
-    if (!ctx) return
-    ctx.save()
-    ctx.clearRect(0, 0, W, H)
-    def.draw({ ctx, W, H, size, story: size === 'story', style, logoMode, assets, fonts, settings }, values, photo, members)
-    ctx.restore()
-  }, [canvasRef, def, size, style, logoMode, values, photo, members, settings, assets, fonts, W, H])
+    renderPost(c, { def, size, style, logoMode, values, photo, members, settings, assets, fonts })
+  }, [canvasRef, def, size, style, logoMode, values, photo, members, settings, assets, fonts])
 
   // Drag / pinch / wheel to position the photo
   const movable = def.photo !== 'none' && !!photo.img

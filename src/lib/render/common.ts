@@ -98,17 +98,34 @@ export function drawPhoto(rc: RC, photo: PhotoState, opts: { grey?: boolean; lab
 }
 
 /** Draws a photo inside a rounded box, cropped to cover it with the face area (top) kept. */
-export function drawPhotoBox(rc: RC, img: HTMLImageElement | null, x: number, y: number, w: number, h: number, radius: number) {
+/** Where a photo lands inside a box: covers it, scaled by `zoom`, positioned by fx/fy (0..1, like object-position). */
+export function boxCrop(iw: number, ih: number, w: number, h: number, crop: { zoom: number; fx: number; fy: number }) {
+  const s = Math.max(w / iw, h / ih) * Math.max(1, crop.zoom)
+  const dw = iw * s
+  const dh = ih * s
+  const fx = Math.min(1, Math.max(0, crop.fx))
+  const fy = Math.min(1, Math.max(0, crop.fy))
+  return { dx: (w - dw) * fx, dy: (h - dh) * fy, dw, dh }
+}
+
+export function drawPhotoBox(
+  rc: RC,
+  img: HTMLImageElement | null,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  radius: number,
+  crop: { zoom: number; fx: number; fy: number } = { zoom: 1, fx: 0.5, fy: 0.2 },
+) {
   const { ctx } = rc
   ctx.save()
   ctx.beginPath()
   ctx.roundRect(x, y, w, h, radius)
   ctx.clip()
   if (img) {
-    const s = Math.max(w / img.naturalWidth, h / img.naturalHeight)
-    const dw = img.naturalWidth * s
-    const dh = img.naturalHeight * s
-    ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) * 0.2, dw, dh)
+    const r = boxCrop(img.naturalWidth, img.naturalHeight, w, h, crop)
+    ctx.drawImage(img, x + r.dx, y + r.dy, r.dw, r.dh)
   } else {
     ctx.fillStyle = C.placeholder
     ctx.fillRect(x, y, w, h)
@@ -148,10 +165,10 @@ export function drawShadow(rc: RC, shape: string, opts: { grey?: boolean; solid?
 }
 
 /** The two thin arcs (salmon + red). Paths are in 1080×1350 post coordinates. */
-export function drawArcs(rc: RC, paths: [string, string], t: { dy?: number; sy?: number } = {}, colors: [string, string] = [C.salmon, C.red]) {
+export function drawArcs(rc: RC, paths: [string, string], t: { dx?: number; dy?: number; sy?: number } = {}, colors: [string, string] = [C.salmon, C.red]) {
   const { ctx } = rc
   ctx.save()
-  ctx.translate(0, t.dy ?? 0)
+  ctx.translate(t.dx ?? 0, t.dy ?? 0)
   ctx.scale(1, t.sy ?? 1)
   paths.forEach((p, i) => {
     ctx.fillStyle = colors[i]
@@ -204,20 +221,32 @@ export function drawLogo(rc: RC, x: number, y: number, height: number, opts: { g
 }
 
 /** Logo top-left and the category tag top-right, on one centre line. */
-export function drawHeader(rc: RC, tag: { ar: string; tr: string; bg: string; fg: string }, opts: { grey?: boolean } = {}) {
+/**
+ * Category tag top-right, and the logo. By default the logo sits top-left on the same centre line;
+ * templates can move it (`logo: {x, y, h, align}`) or draw it themselves (`logo: false`).
+ */
+export function drawHeader(
+  rc: RC,
+  tag: { ar: string; tr: string; bg: string; fg: string },
+  opts: { grey?: boolean; logo?: false | { x: number; y: number; h: number; align?: 'left' | 'center' } } = {},
+) {
   const { ctx, W } = rc
   const { top } = frame(rc)
   const mid = top + LOGO_H / 2
-  drawLogo(rc, 56, top, LOGO_H, { grey: opts.grey })
+  if (opts.logo !== false) {
+    const l = opts.logo ?? { x: 56, y: top, h: LOGO_H, align: 'left' as const }
+    drawLogo(rc, l.x, l.y, l.h, { grey: opts.grey, align: l.align })
+  }
 
   const runs: Run[] = []
-  if (tag.ar.trim()) runs.push({ text: tag.ar.trim(), font: 'sans', size: 22, weight: 700, color: tag.fg })
-  if (tag.ar.trim() && tag.tr.trim()) runs.push({ text: ' · ', font: 'sans', size: 22, weight: 600, color: tag.fg })
-  if (tag.tr.trim()) runs.push({ text: tag.tr.trim().toLocaleUpperCase('tr-TR'), font: 'sans', size: 22, weight: 600, color: tag.fg, spacing: 2 })
+  const ts = 26 // tag text — readable on a phone
+  if (tag.ar.trim()) runs.push({ text: tag.ar.trim(), font: 'sans', size: ts, weight: 700, color: tag.fg })
+  if (tag.ar.trim() && tag.tr.trim()) runs.push({ text: ' · ', font: 'sans', size: ts, weight: 600, color: tag.fg })
+  if (tag.tr.trim()) runs.push({ text: tag.tr.trim().toLocaleUpperCase('tr-TR'), font: 'sans', size: ts, weight: 600, color: tag.fg, spacing: 2 })
   if (!runs.length) return
 
-  const h = 50
-  const w = Math.min(runsWidth(rc, runs) + 48, W * 0.6)
+  const h = 58
+  const w = Math.min(runsWidth(rc, runs) + 52, W * 0.6)
   const x = W - 56 - w
   ctx.fillStyle = tag.bg
   ctx.beginPath()
@@ -227,7 +256,7 @@ export function drawHeader(rc: RC, tag: { ar: string; tr: string; bg: string; fg
 }
 
 /** "date | FÖDERN · CITY  @handle" line. */
-export function metaLine(rc: RC, first: string | null, color = C.meta, size = 17): Line {
+export function metaLine(rc: RC, first: string | null, color = C.meta, size = 22): Line {
   const brand = `FÖDERN · ${rc.settings.city.toLocaleUpperCase('tr-TR')}`
   const runs: Run[] = []
   if (first) {

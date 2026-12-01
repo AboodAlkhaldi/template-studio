@@ -46,7 +46,12 @@ export interface Member {
   roleTr: string
   name: string
   photo: HTMLImageElement | null
+  zoom: number // 1 = just covers the photo box
+  fx: number // 0..1 horizontal position of the crop (like CSS object-position)
+  fy: number // 0..1 vertical position (0.2 keeps faces near the top)
 }
+
+export type FileFormat = 'png' | 'jpeg'
 
 /** Which logo version: picked from the photo ('auto'), or forced to the light- or dark-background version. */
 export type LogoMode = 'auto' | 'light' | 'dark'

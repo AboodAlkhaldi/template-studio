@@ -80,32 +80,38 @@ def mask(name, story):
         pts = bez(*c, tf)
         return [(0, pts[0][1])] + pts + [(Wp, pts[-1][1]), (Wp, Hp), (0, Hp)]
 
+    def up(c, r):  # raise a curve by r px (room for larger, phone-readable text)
+        return tuple((x, y - r) for x, y in c)
+
+    # RAISE / DX values MUST match the arc offsets in src/lib/templates.ts (SHAPE_RAISE, ANNOUNCE_DX)
     blur = 30
     if name == "visit":
         d.polygon(bottom(((-120, 1110), (300, 1040), (780, 1020), (1200, 1070))), fill=255)
     elif name == "invite":
-        d.polygon(bottom(((-120, 1240), (300, 1200), (620, 990), (1200, 820))), fill=255)
+        d.polygon(bottom(up(((-120, 1240), (300, 1200), (620, 990), (1200, 820)), 90)), fill=255)
     elif name == "recap":
         blur = 26
-        d.polygon(bottom(((-120, 1190), (300, 1160), (780, 1150), (1200, 1170))), fill=255)
+        d.polygon(bottom(up(((-120, 1190), (300, 1160), (780, 1150), (1200, 1170)), 90)), fill=255)
     elif name == "announce":
         sy = H / POST_H
-        pts = bez((650, -60), (540, 350), (540, 950), (660, 1410), lambda x, y: (x, y * sy))
+        dx = -40  # column 40 px wider
+        pts = bez((650 + dx, -60), (540 + dx, 350), (540 + dx, 950), (660 + dx, 1410), lambda x, y: (x, y * sy))
         d.polygon([(pts[0][0], 0)] + pts + [(pts[-1][0], Hp), (Wp, Hp), (Wp, 0)], fill=255)
     elif name == "congrats":
         blur = 34
         sy = CONGRATS_SY if story else 1
         d.rectangle((0, 0, Wp, Hp), fill=255)
-        d.ellipse((20 + PAD, -70 * sy + PAD, 1060 + PAD, 1070 * sy + PAD), fill=0)
+        d.ellipse((20 + PAD, -70 * sy + PAD, 1060 + PAD, (1070 - 90) * sy + PAD), fill=0)
     elif name == "eid":
-        d.polygon(bottom(((-120, 960), (220, 1110), (860, 1110), (1200, 960))), fill=255)
+        # shallower, higher bowl: room for the logo above the greeting
+        d.polygon(bottom(((-120, 880), (220, 990), (860, 990), (1200, 880))), fill=255)
     elif name == "national":
         tdy = STORY_TOP_DY if story else 0
         top = bez((-120, 150), (300, 185), (780, 190), (1200, 150), lambda x, y: (x, y + tdy))
         d.polygon([(0, 0), (Wp, 0), (Wp, top[-1][1])] + list(reversed(top)) + [(0, top[0][1])], fill=255)
-        d.polygon(bottom(((-120, 1120), (300, 1075), (780, 1065), (1200, 1095))), fill=255)
+        d.polygon(bottom(up(((-120, 1120), (300, 1075), (780, 1065), (1200, 1095)), 40)), fill=255)
     elif name == "condolence":
-        d.polygon(bottom(((-120, 1080), (300, 1068), (780, 1068), (1200, 1080))), fill=255)
+        d.polygon(bottom(up(((-120, 1080), (300, 1068), (780, 1068), (1200, 1080)), 110)), fill=255)
     else:
         raise ValueError(name)
 
