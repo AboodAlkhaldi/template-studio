@@ -160,31 +160,55 @@ export function drawArcs(rc: RC, paths: [string, string], t: { dy?: number; sy?:
   ctx.restore()
 }
 
-export function drawRoundel(rc: RC, cx: number, cy: number, r: number, emblem: Img) {
-  const { ctx } = rc
-  ctx.save()
-  ctx.shadowColor = 'rgba(0,0,0,0.28)'
-  ctx.shadowBlur = 24
-  ctx.shadowOffsetY = 6
-  ctx.fillStyle = '#FFFFFF' // same white as the logo's own background
-  ctx.beginPath()
-  ctx.arc(cx, cy, r, 0, Math.PI * 2)
-  ctx.fill()
-  ctx.restore()
-  // Fit the emblem inside the circle by its longer side (the current logo is taller than wide).
-  const box = r * 1.5
-  const s = Math.min(box / emblem.width, box / emblem.height)
-  const w = emblem.width * s
-  const h = emblem.height * s
-  ctx.drawImage(emblem, cx - w / 2, cy - h / 2, w, h)
+export const LOGO_H = 120
+
+/** Average brightness (0–255) of what is already drawn inside a box. */
+function brightness(rc: RC, x: number, y: number, w: number, h: number): number {
+  try {
+    const d = rc.ctx.getImageData(Math.round(x), Math.round(y), Math.max(1, Math.round(w)), Math.max(1, Math.round(h))).data
+    let sum = 0
+    let n = 0
+    for (let i = 0; i < d.length; i += 16) {
+      sum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]
+      n++
+    }
+    return n ? sum / n : 0
+  } catch {
+    return 0 // can't read the pixels → treat as dark
+  }
 }
 
-/** Logo roundel top-left and the category tag top-right. */
+/**
+ * The transparent logo straight on the photo, no background effect. Two versions:
+ *  - for light backgrounds: original colours (black crescent and outlines)
+ *  - for dark backgrounds: black/grey parts turned light
+ * In 'auto' mode the version is chosen from the brightness of the photo under the logo.
+ * `x` is the left edge (align 'left') or the centre (align 'center'); `y` is the top.
+ */
+export function drawLogo(rc: RC, x: number, y: number, height: number, opts: { grey?: boolean; align?: 'left' | 'center' } = {}) {
+  const { ctx, assets } = rc
+  const ref = assets.logoOnDark
+  const w = (ref.width * height) / ref.height
+  const dx = opts.align === 'center' ? x - w / 2 : x
+  const forLight = rc.logoMode === 'light' || (rc.logoMode === 'auto' && brightness(rc, dx, y, w, height) > 150)
+  const logo = forLight ? (opts.grey ? assets.logoOnLightGrey : assets.logoOnLight) : opts.grey ? assets.logoOnDarkGrey : assets.logoOnDark
+  ctx.save()
+  if (!forLight) {
+    // a tight edge shadow only, so the light parts keep a crisp outline on mid-tone photos
+    ctx.shadowColor = 'rgba(0,0,0,0.35)'
+    ctx.shadowBlur = 6
+    ctx.shadowOffsetY = 1
+  }
+  ctx.drawImage(logo, dx, y, w, height)
+  ctx.restore()
+}
+
+/** Logo top-left and the category tag top-right, on one centre line. */
 export function drawHeader(rc: RC, tag: { ar: string; tr: string; bg: string; fg: string }, opts: { grey?: boolean } = {}) {
   const { ctx, W } = rc
   const { top } = frame(rc)
-  const emblem = opts.grey ? rc.assets.emblemGrey : rc.assets.emblem
-  drawRoundel(rc, 56 + 58, top + 58, 58, emblem)
+  const mid = top + LOGO_H / 2
+  drawLogo(rc, 56, top, LOGO_H, { grey: opts.grey })
 
   const runs: Run[] = []
   if (tag.ar.trim()) runs.push({ text: tag.ar.trim(), font: 'sans', size: 22, weight: 700, color: tag.fg })
@@ -197,9 +221,9 @@ export function drawHeader(rc: RC, tag: { ar: string; tr: string; bg: string; fg
   const x = W - 56 - w
   ctx.fillStyle = tag.bg
   ctx.beginPath()
-  ctx.roundRect(x, top + 58 - h / 2, w, h, h / 2)
+  ctx.roundRect(x, mid - h / 2, w, h, h / 2)
   ctx.fill()
-  drawStack(rc, [{ runs }], { x: x + w / 2, align: 'center', maxWidth: w - 40, middle: top + 58 })
+  drawStack(rc, [{ runs }], { x: x + w / 2, align: 'center', maxWidth: w - 40, middle: mid })
 }
 
 /** "date | FÖDERN · CITY  @handle" line. */

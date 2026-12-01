@@ -10,14 +10,16 @@ Inputs  (assets-src/):
   logo-original.jpg   the logo image as received (source for the two crops above)
 
 Outputs (public/):
-  brand/emblem.png
+  brand/emblem.png, brand/logo-full.png        logo on white (post roundel, login fallback)
+  brand/logo-{emblem,full}-transparent.png      no background — for light backgrounds (original colours)
+  brand/logo-{emblem,full}-transparent-dark.png no background — for dark backgrounds (black/grey turned light)
   textures/green.jpg, textures/grey.jpg      1080 x 1920 (posts use the top 1350 px)
   masks/<shape>-post.png, masks/<shape>-story.png
       white + alpha; alpha is the soft shadow shape. The renderer fills the shape with
       either the texture or solid green. Shape geometry MUST match src/lib/render/shapes.ts.
 """
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFilter, ImageEnhance, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageEnhance, ImageOps
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "assets-src"
@@ -119,9 +121,67 @@ def emblem():
     Image.open(SRC / "logo-full.png").save(OUT / "brand/logo-full.png", optimize=True)
 
 
+def knockout(img, thr=232):
+    """White background (and white holes inside letters) -> transparent, with clean anti-aliased edges.
+    The book pages are light grey (min channel ~217-222), below the threshold, so they stay solid."""
+    rgb = img.convert("RGB")
+    r, g, b = rgb.split()
+    mn = ImageChops.darker(ImageChops.darker(r, g), b)
+    bg = mn.point(lambda v: 255 if v > thr else 0)
+    band = ImageChops.subtract(bg.filter(ImageFilter.MaxFilter(5)), bg)
+    out = []
+    for (pr, pg, pb), isbg, isband in zip(rgb.get_flattened_data(), bg.get_flattened_data(), band.get_flattened_data()):
+        lo, hi = min(pr, pg, pb), max(pr, pg, pb)
+        if isbg:
+            out.append((255, 255, 255, 0))
+        elif isband or (lo > 90 and (hi - lo > 25 or pr - min(pg, pb) > 8)):
+            # edge pixels and tinted JPEG fringe (pink around the red text): colour blended with white -> pull the white out
+            a = min(255, int((255 - lo) * 1.1))
+            if a <= 3:
+                out.append((255, 255, 255, 0))
+                continue
+            k = 255 / a
+            f = lambda c: max(0, min(255, int(round((c - (255 - a)) * k))))
+            out.append((f(pr), f(pg), f(pb), a))
+        else:
+            out.append((pr, pg, pb, 255))
+    res = Image.new("RGBA", rgb.size)
+    res.putdata(out)
+    return res.crop(res.getbbox())
+
+
+def for_dark(img):
+    """Black / grey parts -> near white so the logo reads on dark backgrounds; red and green are kept."""
+    out = []
+    for r, g, b, a in img.get_flattened_data():
+        if a and max(r, g, b) - min(r, g, b) < 40:
+            v = int(255 - (255 - (r + g + b) / 3) * 0.14)
+            out.append((v, v, v, a))
+        else:
+            out.append((r, g, b, a))
+    res = Image.new("RGBA", img.size)
+    res.putdata(out)
+    return res
+
+
+def transparent_logos():
+    src = Image.open(SRC / "logo-original.jpg").convert("RGB")
+    cx, cy, R = 644.5, 918.5, 414  # the white circle in logo-original.jpg
+    m = Image.new("L", src.size, 0)
+    ImageDraw.Draw(m).ellipse((cx - R, cy - R, cx + R, cy + R), fill=255)
+    clean = Image.composite(src, Image.new("RGB", src.size, (255, 255, 255)), m)  # drop the grey outside the circle
+    full = knockout(clean.crop((300, 540, 1000, 1200)))
+    emblem_t = knockout(clean.crop((480, 540, 825, 985)))
+    full.save(OUT / "brand/logo-full-transparent.png", optimize=True)
+    emblem_t.save(OUT / "brand/logo-emblem-transparent.png", optimize=True)
+    for_dark(full).save(OUT / "brand/logo-full-transparent-dark.png", optimize=True)
+    for_dark(emblem_t).save(OUT / "brand/logo-emblem-transparent-dark.png", optimize=True)
+
+
 if __name__ == "__main__":
     texture()
     emblem()
+    transparent_logos()
     for shape in ["visit", "invite", "recap", "announce", "congrats", "eid", "national", "condolence"]:
         mask(shape, False)
         mask(shape, True)

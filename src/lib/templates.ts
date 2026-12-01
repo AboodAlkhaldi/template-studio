@@ -1,4 +1,4 @@
-import { C, drawArcs, drawHeader, drawPhoto, drawPhotoBox, drawRoundel, drawShadow, frame, metaLine } from './render/common'
+import { C, drawArcs, drawHeader, drawLogo, drawPhoto, drawPhotoBox, drawShadow, frame, LOGO_H, metaLine } from './render/common'
 import { drawStack, wrap, type Line, type Run } from './render/text'
 import type { Member, PhotoState, RC } from './render/types'
 
@@ -390,7 +390,7 @@ function drawTeam(rc: RC, t: (k: string) => string | null, members: Member[]) {
   drawArcs(rc, TEAM_ARCS.bottom, { dy: rc.story ? 0 : -570 })
 
   const top = rc.story ? 180 : 48
-  drawRoundel(rc, W / 2, top + 58, 58, rc.assets.emblem)
+  drawLogo(rc, W / 2, top, LOGO_H, { align: 'center' })
   const head: Line[] = [{ runs: [amiri(t('titleAr')!, rc.story ? 56 : 50)] }]
   const sub: Run[] = []
   const tr = t('titleTr')

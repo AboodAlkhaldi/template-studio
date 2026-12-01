@@ -18,8 +18,9 @@ let cached: Promise<Assets> | null = null
 export function loadAssets(): Promise<Assets> {
   if (!cached) {
     cached = (async () => {
-      const [emblem, green, grey, ...maskImgs] = await Promise.all([
-        loadImage('/brand/emblem.png'),
+      const [logoOnLight, logoOnDark, green, grey, ...maskImgs] = await Promise.all([
+        loadImage('/brand/logo-emblem-transparent.png'),
+        loadImage('/brand/logo-emblem-transparent-dark.png'),
         loadImage('/textures/green.jpg'),
         loadImage('/textures/grey.jpg'),
         ...SHAPES.flatMap((s) => [loadImage(`/masks/${s}-post.png`), loadImage(`/masks/${s}-story.png`)]),
@@ -29,7 +30,15 @@ export function loadAssets(): Promise<Assets> {
         masks[`${s}-post`] = maskImgs[i * 2]
         masks[`${s}-story`] = maskImgs[i * 2 + 1]
       })
-      return { emblem, emblemGrey: greyCopy(emblem), green, grey, masks }
+      return {
+        logoOnLight,
+        logoOnDark,
+        logoOnLightGrey: greyCopy(logoOnLight),
+        logoOnDarkGrey: greyCopy(logoOnDark),
+        green,
+        grey,
+        masks,
+      }
     })()
     cached.catch(() => {
       cached = null

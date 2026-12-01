@@ -94,12 +94,9 @@ select {
   text-overflow: ellipsis;
 }
 .topbar .brand img {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: #fdfdfd;
-  padding: 3px;
-  object-fit: contain;
+  /* transparent logo made for dark backgrounds (the top bar is dark in both themes) */
+  height: 38px;
+  width: auto;
   flex: none;
 }
 .seg {
@@ -460,11 +457,19 @@ select {
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
 }
 .login-card .logo-full {
-  width: 168px;
-  height: 168px;
+  width: 200px;
+  height: auto;
   align-self: center;
-  border-radius: 50%;
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25);
+}
+/* show the logo version that suits the card colour */
+.login-card .on-light {
+  display: none;
+}
+:root[data-theme='light'] .login-card .on-light {
+  display: block;
+}
+:root[data-theme='light'] .login-card .on-dark {
+  display: none;
 }
 .login-card h1 {
   margin: 0;

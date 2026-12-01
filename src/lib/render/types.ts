@@ -10,8 +10,10 @@ export const SIZES: Record<SizeKey, { w: number; h: number }> = {
 export type Img = HTMLImageElement | HTMLCanvasElement
 
 export interface Assets {
-  emblem: HTMLImageElement
-  emblemGrey: HTMLCanvasElement
+  logoOnLight: HTMLImageElement // transparent emblem, original colours — for light backgrounds
+  logoOnDark: HTMLImageElement // transparent emblem, black/grey turned light — for dark backgrounds
+  logoOnLightGrey: HTMLCanvasElement // black-and-white copies (condolence)
+  logoOnDarkGrey: HTMLCanvasElement
   green: HTMLImageElement
   grey: HTMLImageElement
   masks: Record<string, HTMLImageElement> // "<shape>-<size>"
@@ -46,7 +48,11 @@ export interface Member {
   photo: HTMLImageElement | null
 }
 
+/** Which logo version: picked from the photo ('auto'), or forced to the light- or dark-background version. */
+export type LogoMode = 'auto' | 'light' | 'dark'
+
 export interface RC {
+  logoMode: LogoMode
   ctx: CanvasRenderingContext2D
   W: number
   H: number

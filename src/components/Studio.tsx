@@ -6,7 +6,7 @@ import { amiri, playfair, plex, plexAr } from '@/lib/fonts'
 import { useLang } from '@/lib/i18n'
 import { useTheme } from '@/lib/theme'
 import { fileToImage, loadAssets } from '@/lib/render/assets'
-import { emptyPhoto, SIZES, type Assets, type FontFamilies, type Member, type PhotoState, type Settings, type SizeKey, type StyleKey } from '@/lib/render/types'
+import { emptyPhoto, SIZES, type Assets, type FontFamilies, type LogoMode, type Member, type PhotoState, type Settings, type SizeKey, type StyleKey } from '@/lib/render/types'
 import { defaultValues, missingFields, templateById, TEMPLATES, type Values } from '@/lib/templates'
 
 const SETTINGS_KEY = 'ts_settings'
@@ -57,6 +57,7 @@ export default function Studio() {
   const [tid, setTid] = useState('visit')
   const [size, setSize] = useState<SizeKey>('post')
   const [style, setStyle] = useState<StyleKey>('textured')
+  const [logoMode, setLogoMode] = useState<LogoMode>('auto')
   const [values, setValues] = useState<Record<string, Values>>(() => Object.fromEntries(TEMPLATES.map((d) => [d.id, defaultValues(d)])))
   const [photos, setPhotos] = useState<Record<string, PhotoState>>({})
   const [members, setMembers] = useState<Member[]>(defaultMembers)
@@ -214,7 +215,7 @@ export default function Studio() {
     <>
       <header className="topbar">
         <div className="brand">
-          <img src="/brand/emblem.png" alt="" />
+          <img src="/brand/logo-emblem-transparent-dark.png" alt="" />
           <span>{t('appTitle')}</span>
         </div>
         <div className="seg" role="group" aria-label="Language">
@@ -271,6 +272,7 @@ export default function Studio() {
                 def={def}
                 size={size}
                 style={style}
+                logoMode={logoMode}
                 values={v}
                 photo={photo}
                 members={members}
@@ -306,6 +308,21 @@ export default function Studio() {
                 {t('solid')}
               </button>
             </div>
+            <h2>{t('logo')}</h2>
+            <div className="choice" role="group" aria-label={t('logo')}>
+              <button type="button" aria-pressed={logoMode === 'auto'} onClick={() => setLogoMode('auto')}>
+                {t('logoAuto')}
+              </button>
+              <button type="button" aria-pressed={logoMode === 'light'} onClick={() => setLogoMode('light')}>
+                {t('logoLight')}
+              </button>
+              <button type="button" aria-pressed={logoMode === 'dark'} onClick={() => setLogoMode('dark')}>
+                {t('logoDark')}
+              </button>
+            </div>
+            <p className="hint" style={{ textAlign: 'start' }}>
+              {t('logoHint')}
+            </p>
           </div>
 
           {def.photo !== 'none' && (

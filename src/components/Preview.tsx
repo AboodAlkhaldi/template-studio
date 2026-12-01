@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from 'react'
 import { coverRect } from '@/lib/render/common'
-import { SIZES, type Assets, type FontFamilies, type Member, type PhotoState, type Settings, type SizeKey, type StyleKey } from '@/lib/render/types'
+import { SIZES, type Assets, type FontFamilies, type LogoMode, type Member, type PhotoState, type Settings, type SizeKey, type StyleKey } from '@/lib/render/types'
 import type { TemplateDef, Values } from '@/lib/templates'
 
 interface Props {
@@ -10,6 +10,7 @@ interface Props {
   def: TemplateDef
   size: SizeKey
   style: StyleKey
+  logoMode: LogoMode
   values: Values
   photo: PhotoState
   members: Member[]
@@ -29,7 +30,7 @@ export function clampPhoto(p: PhotoState, W: number, H: number): PhotoState {
   return { ...p, zoom, ox: r.ox, oy: r.oy }
 }
 
-export default function Preview({ canvasRef, def, size, style, values, photo, members, settings, assets, fonts, onPhoto }: Props) {
+export default function Preview({ canvasRef, def, size, style, logoMode, values, photo, members, settings, assets, fonts, onPhoto }: Props) {
   const { w: W, h: H } = SIZES[size]
   const photoRef = useRef(photo)
   photoRef.current = photo
@@ -46,9 +47,9 @@ export default function Preview({ canvasRef, def, size, style, values, photo, me
     if (!ctx) return
     ctx.save()
     ctx.clearRect(0, 0, W, H)
-    def.draw({ ctx, W, H, size, story: size === 'story', style, assets, fonts, settings }, values, photo, members)
+    def.draw({ ctx, W, H, size, story: size === 'story', style, logoMode, assets, fonts, settings }, values, photo, members)
     ctx.restore()
-  }, [canvasRef, def, size, style, values, photo, members, settings, assets, fonts, W, H])
+  }, [canvasRef, def, size, style, logoMode, values, photo, members, settings, assets, fonts, W, H])
 
   // Drag / pinch / wheel to position the photo
   const movable = def.photo !== 'none' && !!photo.img
