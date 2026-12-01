@@ -36,7 +36,7 @@ export default function LoginPage() {
   return (
     <main className="login-wrap">
       <form className="login-card" onSubmit={submit}>
-        <img className="logo" src="/brand/emblem.png" alt="Födern" />
+        <img className="logo-full" src="/brand/logo-full.png" alt="FÖDERN — جمعية طلبة فلسطين – كوتاهيا · Filistin Öğrencileri Derneği – Kütahya" />
         <h1>{t('appTitle')}</h1>
         <div className="login-lang">
           <div className="seg" role="group" aria-label="Language">

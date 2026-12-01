@@ -166,13 +166,16 @@ export function drawRoundel(rc: RC, cx: number, cy: number, r: number, emblem: I
   ctx.shadowColor = 'rgba(0,0,0,0.28)'
   ctx.shadowBlur = 24
   ctx.shadowOffsetY = 6
-  ctx.fillStyle = '#FDFDFD'
+  ctx.fillStyle = '#FFFFFF' // same white as the logo's own background
   ctx.beginPath()
   ctx.arc(cx, cy, r, 0, Math.PI * 2)
   ctx.fill()
   ctx.restore()
-  const w = r * 1.55
-  const h = (w * emblem.height) / emblem.width
+  // Fit the emblem inside the circle by its longer side (the current logo is taller than wide).
+  const box = r * 1.5
+  const s = Math.min(box / emblem.width, box / emblem.height)
+  const w = emblem.width * s
+  const h = emblem.height * s
   ctx.drawImage(emblem, cx - w / 2, cy - h / 2, w, h)
 }
 

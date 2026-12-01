@@ -5,7 +5,9 @@ Needs Pillow (pip install pillow).
 
 Inputs  (assets-src/):
   texture-strip.jpg   the people-free strip of the green smoke texture (from the team post)
-  logo-emblem.png     the logo emblem on its near-white background
+  logo-emblem.png     the logo emblem (tulip, crescent, book) on white — used in the post roundel
+  logo-full.png       the full circular logo with the association name — used on the login page
+  logo-original.jpg   the logo image as received (source for the two crops above)
 
 Outputs (public/):
   brand/emblem.png
@@ -114,6 +116,7 @@ def mask(name, story):
 def emblem():
     (OUT / "brand").mkdir(parents=True, exist_ok=True)
     Image.open(SRC / "logo-emblem.png").save(OUT / "brand/emblem.png", optimize=True)
+    Image.open(SRC / "logo-full.png").save(OUT / "brand/logo-full.png", optimize=True)
 
 
 if __name__ == "__main__":
