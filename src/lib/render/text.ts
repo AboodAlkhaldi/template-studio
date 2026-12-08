@@ -1,6 +1,6 @@
 import type { RC } from './types'
 
-export type FontKey = 'amiri' | 'sans' | 'playfair'
+export type FontKey = 'cairo' | 'amiri' | 'sans' | 'playfair'
 
 export interface Run {
   text: string
@@ -26,7 +26,8 @@ const ARABIC = /[؀-ۿݐ-ݿࢠ-ࣿﭐ-﷿ﹰ-﻿]/
 export const isArabic = (s: string) => ARABIC.test(s)
 
 function family(rc: RC, f: FontKey): string {
-  const { amiri, plex, plexAr, playfair } = rc.fonts
+  const { cairo, amiri, plex, plexAr, playfair } = rc.fonts
+  if (f === 'cairo') return `${cairo}, ${plexAr}, sans-serif`
   if (f === 'amiri') return `${amiri}, ${plexAr}, serif`
   if (f === 'playfair') return `${playfair}, ${plexAr}, Georgia, serif`
   return `${plex}, ${plexAr}, sans-serif`
@@ -57,7 +58,7 @@ export function runsWidth(rc: RC, runs: Run[], k = 1): number {
 function lineHeight(line: Line, k: number): number {
   if (line.rule) return line.rule.width
   const max = Math.max(...line.runs.map((r) => r.size))
-  const lh = line.lh ?? (line.runs.some((r) => r.font === 'amiri') ? 1.3 : 1.3)
+  const lh = line.lh ?? 1.3
   return max * lh * k
 }
 

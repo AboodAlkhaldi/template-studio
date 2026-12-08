@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react'
 import { coverRect } from '@/lib/render/common'
 import { renderPost, type RenderArgs } from '@/lib/render/render'
 import { SIZES, type PhotoState } from '@/lib/render/types'
+import { photoFrame } from '@/lib/templates'
 
 interface Props extends RenderArgs {
   canvasRef: React.RefObject<HTMLCanvasElement | null>
@@ -12,7 +13,7 @@ interface Props extends RenderArgs {
 
 const MAX_ZOOM = 6
 
-/** Keeps zoom in range and the photo covering the whole frame. */
+/** Keeps zoom in range and the photo covering its whole frame (W×H = the frame's size). */
 export function clampPhoto(p: PhotoState, W: number, H: number): PhotoState {
   if (!p.img) return p
   const zoom = Math.min(MAX_ZOOM, Math.max(1, p.zoom))
@@ -21,8 +22,11 @@ export function clampPhoto(p: PhotoState, W: number, H: number): PhotoState {
 }
 
 export default function Preview({ canvasRef, onPhoto, ...args }: Props) {
-  const { def, size, style, logoMode, values, photo, members, settings, assets, fonts } = args
-  const { w: W, h: H } = SIZES[size]
+  const { def, size, values, photo, members, settings, assets, fonts } = args
+  const { w: W } = SIZES[size]
+  const frame = photoFrame(def, size)
+  const fw = frame.w
+  const fh = frame.h
   const photoRef = useRef(photo)
   photoRef.current = photo
   const onPhotoRef = useRef(onPhoto)
@@ -32,8 +36,8 @@ export default function Preview({ canvasRef, onPhoto, ...args }: Props) {
   useEffect(() => {
     const c = canvasRef.current
     if (!c) return
-    renderPost(c, { def, size, style, logoMode, values, photo, members, settings, assets, fonts })
-  }, [canvasRef, def, size, style, logoMode, values, photo, members, settings, assets, fonts])
+    renderPost(c, { def, size, values, photo, members, settings, assets, fonts })
+  }, [canvasRef, def, size, values, photo, members, settings, assets, fonts])
 
   // Drag / pinch / wheel to position the photo
   const movable = def.photo !== 'none' && !!photo.img
@@ -66,9 +70,9 @@ export default function Preview({ canvasRef, onPhoto, ...args }: Props) {
       const p = photoRef.current
       if (pointers.size === 1) {
         const k = scale()
-        onPhotoRef.current(clampPhoto({ ...p, ox: p.ox + (e.clientX - prev.x) * k, oy: p.oy + (e.clientY - prev.y) * k }, W, H))
+        onPhotoRef.current(clampPhoto({ ...p, ox: p.ox + (e.clientX - prev.x) * k, oy: p.oy + (e.clientY - prev.y) * k }, fw, fh))
       } else if (pointers.size === 2 && pinchStart > 0) {
-        onPhotoRef.current(clampPhoto({ ...p, zoom: zoomStart * (dist() / pinchStart) }, W, H))
+        onPhotoRef.current(clampPhoto({ ...p, zoom: zoomStart * (dist() / pinchStart) }, fw, fh))
       }
     }
     const up = (e: PointerEvent) => {
@@ -78,7 +82,7 @@ export default function Preview({ canvasRef, onPhoto, ...args }: Props) {
     const wheel = (e: WheelEvent) => {
       e.preventDefault()
       const p = photoRef.current
-      onPhotoRef.current(clampPhoto({ ...p, zoom: p.zoom * Math.exp(-e.deltaY * 0.0015) }, W, H))
+      onPhotoRef.current(clampPhoto({ ...p, zoom: p.zoom * Math.exp(-e.deltaY * 0.0015) }, fw, fh))
     }
 
     c.addEventListener('pointerdown', down)
@@ -93,16 +97,16 @@ export default function Preview({ canvasRef, onPhoto, ...args }: Props) {
       c.removeEventListener('pointercancel', up)
       c.removeEventListener('wheel', wheel)
     }
-  }, [canvasRef, movable, W, H])
+  }, [canvasRef, movable, W, fw, fh])
 
   return (
     <canvas
       ref={canvasRef}
       width={W}
-      height={H}
+      height={SIZES[size].h}
       role="img"
       aria-label={def.label.ar}
-      style={{ touchAction: movable ? 'none' : 'auto', cursor: movable ? 'grab' : 'default', aspectRatio: `${W} / ${H}` }}
+      style={{ touchAction: movable ? 'none' : 'auto', cursor: movable ? 'grab' : 'default', aspectRatio: `${W} / ${SIZES[size].h}` }}
     />
   )
 }

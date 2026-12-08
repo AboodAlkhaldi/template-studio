@@ -1,5 +1,4 @@
 export type SizeKey = 'post' | 'story'
-export type StyleKey = 'textured' | 'solid'
 export type Lang = 'ar' | 'tr'
 
 export const SIZES: Record<SizeKey, { w: number; h: number }> = {
@@ -10,16 +9,12 @@ export const SIZES: Record<SizeKey, { w: number; h: number }> = {
 export type Img = HTMLImageElement | HTMLCanvasElement
 
 export interface Assets {
-  logoOnLight: HTMLImageElement // transparent emblem, original colours — for light backgrounds
-  logoOnDark: HTMLImageElement // transparent emblem, black/grey turned light — for dark backgrounds
-  logoOnLightGrey: HTMLCanvasElement // black-and-white copies (condolence)
-  logoOnDarkGrey: HTMLCanvasElement
-  green: HTMLImageElement
-  grey: HTMLImageElement
-  masks: Record<string, HTMLImageElement> // "<shape>-<size>"
+  logo: HTMLImageElement // transparent emblem, original colours (every post has a light background)
+  logoGrey: HTMLCanvasElement // black-and-white copy (condolence)
 }
 
 export interface FontFamilies {
+  cairo: string
   amiri: string
   plex: string
   plexAr: string
@@ -27,8 +22,11 @@ export interface FontFamilies {
 }
 
 export interface Settings {
-  city: string // shown as "FÖDERN · <city>"
+  city: string // Latin city name: "FÖDERN · <city>", "… Derneği – <city>"
+  cityAr: string // Arabic city name: "جمعية طلبة فلسطين – <cityAr>"
   handle: string // optional Instagram handle, without "@"
+  sloganAr: string // optional team slogan, shown in the footer
+  sloganTr: string
 }
 
 export interface PhotoState {
@@ -53,17 +51,12 @@ export interface Member {
 
 export type FileFormat = 'png' | 'jpeg'
 
-/** Which logo version: picked from the photo ('auto'), or forced to the light- or dark-background version. */
-export type LogoMode = 'auto' | 'light' | 'dark'
-
 export interface RC {
-  logoMode: LogoMode
   ctx: CanvasRenderingContext2D
   W: number
   H: number
   size: SizeKey
   story: boolean
-  style: StyleKey
   assets: Assets
   fonts: FontFamilies
   settings: Settings

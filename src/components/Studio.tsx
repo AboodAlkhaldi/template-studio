@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import MemberCrop from './MemberCrop'
 import Preview, { clampPhoto } from './Preview'
-import { amiri, playfair, plex, plexAr } from '@/lib/fonts'
+import { amiri, cairo, playfair, plex, plexAr } from '@/lib/fonts'
 import { useLang } from '@/lib/i18n'
 import { useTheme } from '@/lib/theme'
 import { fileToImage, loadAssets } from '@/lib/render/assets'
@@ -14,18 +14,16 @@ import {
   type Assets,
   type FileFormat,
   type FontFamilies,
-  type LogoMode,
   type Member,
   type PhotoState,
   type Settings,
   type SizeKey,
-  type StyleKey,
 } from '@/lib/render/types'
-import { defaultValues, missingFields, RECAP_SLIDE, templateById, TEMPLATES, type Values } from '@/lib/templates'
+import { defaultValues, missingFields, photoFrame, RECAP_SLIDE, templateById, TEMPLATES, type Values } from '@/lib/templates'
 
 const SETTINGS_KEY = 'ts_settings'
 const DRAFT_KEY = 'ts_draft_v1'
-const DEFAULT_SETTINGS: Settings = { city: 'Kütahya', handle: '' }
+const DEFAULT_SETTINGS: Settings = { city: 'Kütahya', cityAr: 'كوتاهيا', handle: '', sloganAr: '', sloganTr: '' }
 const MAX_SLIDES = 9 // extra photos after the first → at most 10 images per carousel
 
 let memberSeq = 0
@@ -40,6 +38,7 @@ const defaultMembers = (): Member[] => [
 ]
 
 const FONTS: FontFamilies = {
+  cairo: cairo.style.fontFamily,
   amiri: amiri.style.fontFamily,
   plex: plex.style.fontFamily,
   plexAr: plexAr.style.fontFamily,
@@ -48,6 +47,9 @@ const FONTS: FontFamilies = {
 
 async function loadFonts() {
   const probes = [
+    `700 40px ${FONTS.cairo}`,
+    `800 40px ${FONTS.cairo}`,
+    `900 40px ${FONTS.cairo}`,
     `700 40px ${FONTS.amiri}`,
     `400 20px ${FONTS.plex}`,
     `600 20px ${FONTS.plex}`,
@@ -67,8 +69,6 @@ async function loadFonts() {
 interface Draft {
   tid: string
   size: SizeKey
-  style: StyleKey
-  logoMode: LogoMode
   format: FileFormat
   values: Record<string, Values>
   members: { roleAr: string; roleTr: string; name: string }[]
@@ -85,8 +85,6 @@ export default function Studio() {
 
   const [tid, setTid] = useState('visit')
   const [size, setSize] = useState<SizeKey>('post')
-  const [style, setStyle] = useState<StyleKey>('textured')
-  const [logoMode, setLogoMode] = useState<LogoMode>('auto')
   const [format, setFormat] = useState<FileFormat>('png')
   const [values, setValues] = useState<Record<string, Values>>(() => Object.fromEntries(TEMPLATES.map((d) => [d.id, defaultValues(d)])))
   const [photos, setPhotos] = useState<Record<string, PhotoState>>({})
@@ -109,7 +107,8 @@ export default function Studio() {
   const onSlide = tid === 'recap' && active > 0 && active <= slides.length
   const mainPhoto = photos[tid] ?? emptyPhoto()
   const photo = onSlide ? slides[active - 1] : mainPhoto
-  const { w: W, h: H } = SIZES[size]
+  const { w: W } = SIZES[size]
+  const frame = photoFrame(onSlide ? RECAP_SLIDE : def, size)
 
   // ----- load assets, fonts, saved settings and draft -----
   useEffect(() => {
@@ -129,8 +128,6 @@ export default function Studio() {
       if (d) {
         if (d.tid && TEMPLATES.some((x) => x.id === d.tid)) setTid(d.tid)
         if (d.size === 'post' || d.size === 'story') setSize(d.size)
-        if (d.style === 'textured' || d.style === 'solid') setStyle(d.style)
-        if (d.logoMode === 'auto' || d.logoMode === 'light' || d.logoMode === 'dark') setLogoMode(d.logoMode)
         if (d.format === 'png' || d.format === 'jpeg') setFormat(d.format)
         if (d.values) {
           setValues((cur) => {
@@ -159,7 +156,7 @@ export default function Studio() {
   useEffect(() => {
     if (!hydrated.current) return
     const id = setTimeout(() => {
-      const draft: Draft = { tid, size, style, logoMode, format, values, members: members.map(({ roleAr, roleTr, name }) => ({ roleAr, roleTr, name })) }
+      const draft: Draft = { tid, size, format, values, members: members.map(({ roleAr, roleTr, name }) => ({ roleAr, roleTr, name })) }
       try {
         window.localStorage.setItem(DRAFT_KEY, JSON.stringify(draft))
       } catch {
@@ -167,7 +164,7 @@ export default function Studio() {
       }
     }, 400)
     return () => clearTimeout(id)
-  }, [tid, size, style, logoMode, format, values, members])
+  }, [tid, size, format, values, members])
 
   useEffect(() => {
     setMissing([])
@@ -193,10 +190,12 @@ export default function Studio() {
     setPhotos((all) => {
       const p = all[tid]
       if (!p?.img) return all
-      return { ...all, [tid]: clampPhoto(p, W, H) }
+      const f = photoFrame(templateById(tid), size)
+      return { ...all, [tid]: clampPhoto(p, f.w, f.h) }
     })
-    setSlides((all) => all.map((s) => clampPhoto(s, W, H)))
-  }, [size, tid, W, H])
+    const sf = photoFrame(RECAP_SLIDE, size)
+    setSlides((all) => all.map((s) => clampPhoto(s, sf.w, sf.h)))
+  }, [size, tid])
 
   async function pickPhoto(file: File | undefined) {
     if (!file) return
@@ -274,12 +273,12 @@ export default function Studio() {
     if (!g) return
     const out: Record<string, string> = {}
     for (const d of TEMPLATES) {
-      renderPost(big, { def: d, size: 'post', style, logoMode: 'auto', values: defaultValues(d), photo: emptyPhoto(), members: defaultMembers(), settings, assets, fonts: FONTS })
+      renderPost(big, { def: d, size: 'post', values: defaultValues(d), photo: emptyPhoto(), members: defaultMembers(), settings, assets, fonts: FONTS })
       g.drawImage(big, 0, 0, small.width, small.height)
       out[d.id] = small.toDataURL('image/jpeg', 0.8)
     }
     setThumbs(out)
-  }, [assets, fontsReady, style, settings])
+  }, [assets, fontsReady, settings])
 
   // ----- export -----
   function fileBase() {
@@ -297,7 +296,7 @@ export default function Studio() {
   /** Renders every image to export: one, or every slide of a recap carousel (in order). */
   async function buildFiles(): Promise<File[]> {
     if (!assets) return []
-    const common: Omit<RenderArgs, 'def' | 'values' | 'photo'> = { size, style, logoMode, members, settings, assets, fonts: FONTS }
+    const common: Omit<RenderArgs, 'def' | 'values' | 'photo'> = { size, members, settings, assets, fonts: FONTS }
     const ext = format === 'jpeg' ? 'jpg' : 'png'
     const type = format === 'jpeg' ? 'image/jpeg' : 'image/png'
     const base = fileBase()
@@ -436,8 +435,6 @@ export default function Studio() {
                 canvasRef={canvasRef}
                 def={onSlide ? RECAP_SLIDE : def}
                 size={size}
-                style={style}
-                logoMode={logoMode}
                 values={onSlide ? { index: String(active + 1), total: String(slides.length + 1) } : v}
                 photo={photo}
                 members={members}
@@ -464,30 +461,6 @@ export default function Studio() {
                 {t('story')}
               </button>
             </div>
-            <h2>{t('background')}</h2>
-            <div className="choice" role="group" aria-label={t('background')}>
-              <button type="button" aria-pressed={style === 'textured'} onClick={() => setStyle('textured')}>
-                {t('textured')}
-              </button>
-              <button type="button" aria-pressed={style === 'solid'} onClick={() => setStyle('solid')}>
-                {t('solid')}
-              </button>
-            </div>
-            <h2>{t('logo')}</h2>
-            <div className="choice" role="group" aria-label={t('logo')}>
-              <button type="button" aria-pressed={logoMode === 'auto'} onClick={() => setLogoMode('auto')}>
-                {t('logoAuto')}
-              </button>
-              <button type="button" aria-pressed={logoMode === 'light'} onClick={() => setLogoMode('light')}>
-                {t('logoLight')}
-              </button>
-              <button type="button" aria-pressed={logoMode === 'dark'} onClick={() => setLogoMode('dark')}>
-                {t('logoDark')}
-              </button>
-            </div>
-            <p className="hint" style={{ textAlign: 'start' }}>
-              {t('logoHint')}
-            </p>
             <h2>{t('format')}</h2>
             <div className="choice" role="group" aria-label={t('format')}>
               <button type="button" aria-pressed={format === 'png'} onClick={() => setFormat('png')}>
@@ -535,7 +508,7 @@ export default function Studio() {
                     max={4}
                     step={0.01}
                     value={Math.min(4, photo.zoom)}
-                    onChange={(e) => setPhoto(clampPhoto({ ...photo, zoom: Number(e.target.value) }, W, H))}
+                    onChange={(e) => setPhoto(clampPhoto({ ...photo, zoom: Number(e.target.value) }, frame.w, frame.h))}
                   />
                 </div>
               )}
@@ -665,8 +638,20 @@ export default function Studio() {
               <input id="s-city" dir="ltr" maxLength={20} value={settings.city} onChange={(e) => saveSettings({ ...settings, city: e.target.value })} />
             </div>
             <div className="field">
+              <label htmlFor="s-city-ar">{t('cityAr')}</label>
+              <input id="s-city-ar" dir="rtl" maxLength={20} value={settings.cityAr} onChange={(e) => saveSettings({ ...settings, cityAr: e.target.value })} />
+            </div>
+            <div className="field">
               <label htmlFor="s-handle">{t('handle')}</label>
               <input id="s-handle" dir="ltr" maxLength={30} placeholder="@" value={settings.handle} onChange={(e) => saveSettings({ ...settings, handle: e.target.value })} />
+            </div>
+            <div className="field">
+              <label htmlFor="s-slogan-ar">{t('sloganAr')}</label>
+              <input id="s-slogan-ar" dir="rtl" maxLength={40} value={settings.sloganAr} onChange={(e) => saveSettings({ ...settings, sloganAr: e.target.value })} />
+            </div>
+            <div className="field">
+              <label htmlFor="s-slogan-tr">{t('sloganTr')}</label>
+              <input id="s-slogan-tr" dir="ltr" maxLength={40} value={settings.sloganTr} onChange={(e) => saveSettings({ ...settings, sloganTr: e.target.value })} />
             </div>
             <p className="hint" style={{ textAlign: 'start' }}>
               {t('settingsNote')}

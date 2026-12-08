@@ -1,11 +1,9 @@
-import { SIZES, type Assets, type FileFormat, type FontFamilies, type LogoMode, type Member, type PhotoState, type Settings, type SizeKey, type StyleKey } from './types'
+import { SIZES, type Assets, type FileFormat, type FontFamilies, type Member, type PhotoState, type Settings, type SizeKey } from './types'
 import type { TemplateDef, Values } from '../templates'
 
 export interface RenderArgs {
   def: TemplateDef
   size: SizeKey
-  style: StyleKey
-  logoMode: LogoMode
   values: Values
   photo: PhotoState
   members: Member[]
@@ -24,7 +22,7 @@ export function renderPost(canvas: HTMLCanvasElement, a: RenderArgs) {
   ctx.save()
   ctx.clearRect(0, 0, W, H)
   a.def.draw(
-    { ctx, W, H, size: a.size, story: a.size === 'story', style: a.style, logoMode: a.logoMode, assets: a.assets, fonts: a.fonts, settings: a.settings },
+    { ctx, W, H, size: a.size, story: a.size === 'story', assets: a.assets, fonts: a.fonts, settings: a.settings },
     a.values,
     a.photo,
     a.members,
