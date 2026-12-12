@@ -1,6 +1,6 @@
 # Template Studio — handoff for the next agent
 
-Last updated: 2026-12-08 (new post style “B1.5”). Everything below was verified in the session that wrote it unless marked **Unverified** or **Assumption**.
+Last updated: 2026-12-12 (new post style “Layout 4 · diagonal tatreez band”). Everything below was verified in the session that wrote it unless marked **Unverified** or **Assumption**.
 
 Read this whole file before changing anything. Then read `README.md`, `AGENTS.md`, and the files named in “Where things live”.
 
@@ -26,17 +26,19 @@ Read this whole file before changing anything. Then read `README.md`, `AGENTS.md
 | GitHub | https://github.com/AboodAlkhaldi/template-studio — branch `main`. Visibility was **public** on 2026-12-02 (the owner said they would make it private; not done yet). |
 | Hosting | Vercel, auto-deploys every push to `main`. Vercel project page: https://vercel.com/aboodalkhaldis-projects/template-studio |
 | Live site URL | **Unconfirmed.** The GitHub repo’s homepage field says `https://template-studio-one.vercel.app`, but that address returned **404** on 2026-12-02. Ask the owner for the real production URL (Vercel → project → Domains). |
-| Design canvas | A private claude.ai design canvas (artifact `FA5uh9mEP9QvBQuJKLqf4Z`) holds the HTML mock-ups. Top row (y = -2000): options A, B, C, B2, the B2 invite, and **B1.5 · Between B and B2** — the style the owner chose on 2026-12-08 and that the app now draws. Lower row: the old photo-fade set. The code is the source of truth. |
+| Design canvas | A private claude.ai design canvas (artifact `FA5uh9mEP9QvBQuJKLqf4Z`) holds the HTML mock-ups. Rows from the top: y = -5800 **whole-post layouts 1–4 + the Layout 4 Event invite** (layout 4 is what the app now draws, chosen 2026-12-12); y = -3900 photo-shape experiments (not used); y = -2000 options A, B, C, B2, B2 invite, B1.5 (B1.5 was live from 2026-12-08 to 2026-12-12); y = 0 the old photo-fade set. The code is the source of truth. |
 
 ### Deployed commits (newest first)
 ```
+2bdc193 2026-12-08 New post style B1.5 for all templates
+79259f9 2026-12-02 Add HANDOFF.md for the next agent
 76789f2 2026-12-01 Per-template logo placement, phone-readable text, carousel and more
 d7e8497 2026-12-01 Transparent logo: two versions, picked per photo
 1fe2c78 2026-12-01 Switch to the new Födern Kütahya logo
 8d353d8 2026-11-27 Add dark mode for the site, on by default
 81f9ff2 2026-11-27 Template Studio: Födern Kütahya post maker
 ```
-Vercel reported “Deployment has completed” (success) for each of the last four pushes.
+Vercel reported “Deployment has completed” (success) for every push that was checked, most recently 2bdc193 on 2026-12-08.
 
 ---
 
@@ -76,8 +78,8 @@ python3 scripts/generate_assets.py   # rebuild logos (and the old, now unused, t
 **Every post is drawn on an HTML `<canvas>` in the browser.** The preview *is* the exported image (same canvas code), photos never leave the device, and Vercel stays static/cheap.
 
 - `src/lib/render/render.ts` → `renderPost(canvas, args)` is the single entry point (used by the preview, the exports, and the picker thumbnails). `canvasToBlob(canvas, 'png' | 'jpeg')` (JPEG quality 0.92).
-- `src/lib/templates.ts` → `TEMPLATES` (9 templates: fields, `box(size)` = photo frame, `draw()`), `SPEC` (per-template photo width / text height / info card), `standard()` (the shared composition), `twoTone()` (red first word + green rest), `RECAP_SLIDE`, `photoFrame()`, `missingFields()`, `defaultValues()`, team chart (`drawTeam`, `rowsFor`).
-- `src/lib/render/common.ts` → colours `K`, tones `COLOUR` / `MOURN` (grey, condolence), `chrome(size)` (fixed bands: logo, name row, divider, content, footer), `regions()` (photo / text / info card split), `coverRect()`, `boxCrop()`, `drawBackground` (paper + faded çini tile pattern, cached), `drawHeader` (centred logo, name row, tulip divider), `drawFooter` (handle or brand, Arabic name, slogan, flag stripe), `drawPill`, `drawPhotoIn` (soft arch, greyscale option, placeholder), `drawPhotoBox` (team), `drawInfoRow` (white card, 1–4 columns, icons), `drawRibbon` (condolence corner).
+- `src/lib/templates.ts` → `TEMPLATES` (9 templates: fields, `box(size)` = photo frame, `draw()`), `SPEC` (per-template text height under the band), `frame()` (paper, photo, band, tab, ribbon, footer), `textBlock()` (right-aligned text), `twoTone()` (red first word + green rest), `RECAP_SLIDE`, `photoFrame()`, `missingFields()`, `defaultValues()`, team chart (`drawTeam`, `rowsFor`).
+- `src/lib/render/common.ts` → colours `K`, tones `COLOUR` / `MOURN` (grey, condolence), `chrome(size)` (story offsets, footer line), `regions()` (where the slanted photo ends for a given text height), `coverRect()`, `boxCrop()`, `drawPhotoArea` (slanted photo, greyscale, solid fill or placeholder), `drawBand` (tatreez cross-stitch band, 40 px tile, cached), `drawLogoTab`, `drawRibbon`, `drawFooter`, `drawInfoLine` (one line of icon + value), `drawInfoGrid` (2-column grid, invite), `drawPhotoBox` (team), `ICONS`.
 - `src/lib/render/text.ts` → text runs and stacks: per-run font/size/colour, **runs are listed in visual left→right order**, RTL detected per run, lines shrink to fit (down to 55%), `wrap()` for paragraphs.
 - `src/lib/render/assets.ts` → loads the transparent emblem (light-background version) and makes a grey copy (cached).
 - `src/components/Studio.tsx` (editor screen + state), `Preview.tsx` (canvas + drag/pinch/wheel photo positioning; limits come from the template's photo frame, not the whole canvas), `MemberCrop.tsx` (team member crop box).
@@ -92,21 +94,21 @@ Inside an Arabic (RTL) run, trailing spaces end up on the wrong side. Keep label
 
 ### Formats
 - **Post** 1080×1350 (4:5) — Instagram feed and WhatsApp. **Story** 1080×1920 (9:16).
-- Story safe zones: the logo starts at y=190; the footer starts at y=1600 and its colour runs to the bottom edge, so its text stays above Instagram's reply bar (`chrome()`).
+- Story safe zones: the logo tab and ribbon hang longer from the top so their content starts at y=190; the footer line sits ~300 px above the bottom, clear of Instagram's reply bar (`chrome()`).
 
-### Look: style “B1.5” (chosen 2026-12-08)
-The owner asked to follow the fodern.tr Instagram family look with a Kütahya touch. Options A/B/C, then B2, then B1.5 (a mix of B and B2) were built on the design canvas; the owner picked **B1.5**. It replaced the old “photo-fade” style (full-bleed photo + textured green shadow + arcs), which is retired.
-- Light paper background `#F7F6F1` with a faint **Kütahya çini tile pattern** (96 px tile: two rotated teal squares, red dot, blue corner diamonds) at 14 % opacity, faded out towards the centre.
-- **Header (from B):** centred logo (104 px post / 120 px story), then one row “جمعية طلبة فلسطين – كوتاهيا • FÖDERN · KÜTAHYA”, then the **tulip divider** (from B2).
-- **Photo:** soft arch (elliptical top, 26 px bottom corners), soft shadow, **no ring and no white border** (the owner rejected the ring). The user drags/zooms the photo inside the arch.
-- **Category pill (from B2):** charcoal, teal dot, “عربي · TÜRKÇE”, centred on the photo's bottom edge.
-- **Headline:** Cairo 900, **first word red, the rest green** (automatic; a `[placeholder]` stays one colour). Turkish line in Playfair, tile blue `#1F4E9A`.
-- **Info card** (visit, invite): white, 1–4 columns, coloured icon circles, bilingual labels; empty optional items are left out.
-- **Footer (from B2):** charcoal `#22262A` with a 4 px teal top edge. Left: Instagram + WhatsApp icons and `@handle` — or `FÖDERN · <CITY>` when no handle is set. Right: red bar + Arabic name, under it the team slogan (Settings) — or the Turkish association name when no slogan is set. Flag stripe (red / white / green) along the bottom.
-- Colour roles: red = key word and alerts; green = headlines, names; blue = Turkish; teal = ornaments; charcoal = footer and pill.
-- **Condolence** uses the grey tone `MOURN`: grey pattern, grey logo and tulip, black pill, black corner ribbon top-left, black-and-white photo (optional), grey footer bar and stripe. Without a photo the verse and name are centred and larger.
-- Templates differ by photo width and text block (`SPEC` in `templates.ts`): visit 860, invite 760 (+ red “ندعوكم لحضور · DAVETLİSİNİZ” line), recap 940, announcement 900 (title wraps to 2 lines, body to 3), congrats 760, eid 900, national 900, condolence 600, carousel slide 940 with a “n / N” pill.
-- Team chart: same frame, two-colour title, member photos in rounded boxes with a soft shadow, teal connectors.
+### Look: “Layout 4 · diagonal tatreez band” (chosen 2026-12-12)
+History: the owner first asked for the fodern.tr family look with a Kütahya touch (options A/B/C → B2 → **B1.5**, live 2026-12-08). On 2026-12-12 they asked for a layout of our own that does **not** follow the fodern.tr structure; four whole-post layouts were drawn and the owner picked **layout 4**. The old “photo-fade” style and B1.5 are retired.
+- **Photo** fills the full width at the top. Its bottom edge is slanted: on the left it is 120 px lower than on the right (`SLANT`). The user drags/zooms the photo inside the box `0,0 → width × left`.
+- **Tatreez band** (Palestinian cross-stitch) follows the slant: 66 px, red with cream stitches and a gold centre stitch (40 px tile), and an 8 px green edge under it.
+- **Logo tab:** cream, hangs from the top-right corner, bottom-left radius 56, soft shadow; logo 100 px, “FÖDERN” (Cairo 900) and the Arabic name.
+- **Ribbon:** red, hangs from the top-left with a notched end; an icon per template, the Arabic category (Cairo 900) and the Turkish one (small caps). Icons: visit pin, invite calendar, recap camera, announcement megaphone, congrats star, Eid moon, national flag, team people, condolence none.
+- **Text block:** right-aligned under the band on cream. Headline Cairo 900, **first word red, the rest green** (automatic; a `[placeholder]` stays one colour). Turkish line in Playfair italic, tile blue `#1F4E9A`.
+- **Info:** visit/recap/national → one line of icon + value; invite → 2-column grid with icon circles and bilingual labels. Empty optional items are left out.
+- **Footer:** thin grey rule; left: Instagram + WhatsApp icons and `@handle`, or `FÖDERN · <CITY>` when no handle; right: the slogan (Settings), or the Turkish association name. Flag stripe (red / light grey / green) along the bottom.
+- The band sits lower or higher per template so the text fits (`SPEC.textH` in `templates.ts`); short texts are capped at a band height of 890 px (post) so the bottom doesn't look empty.
+- **Condolence** uses the grey tone `MOURN`: black band with grey stitches, black ribbon, grey logo, black-and-white photo (optional). Without a photo the top area is dark grey with the verse in large white Amiri; the name sits under the band.
+- **Team chart:** no photo; the top area is deep green `#0E3323` with the title (first word coral, rest white) and Turkish/term line in mint; the chart sits on cream below the band; teal connectors.
+- **Carousel slides 2..N:** same frame, bigger photo, the ribbon shows “n / N” and “من فعالياتنا”.
 
 ### Text must be readable on a phone
 Posts are shown ~390 px wide on phones (≈ ⅓ scale). Current sizes (canvas px): labels 18–22, body 22–24, Turkish lines 30–34, Arabic headlines 46–76. Don’t go smaller. Team-chart text scales down with many members (known limit).
@@ -123,7 +125,7 @@ Posts are shown ~390 px wide on phones (≈ ⅓ scale). Current sizes (canvas px
 
 - 9 templates × post/story. (The textured/solid and logo Auto/Light/Dark switches were removed with the new style: there is no shadow and every logo sits on a light background.)
 - Photo: drag, pinch-zoom, mouse-wheel zoom, zoom slider, reset; always covers the frame.
-- **Recap carousel:** up to 9 extra photos (10 total); slides 2..N use `RECAP_SLIDE` (same frame, bigger photo, “n / N” in the pill). “Download all” saves them in order (500 ms apart); Share sends all files.
+- **Recap carousel:** up to 9 extra photos (10 total); slides 2..N use `RECAP_SLIDE` (same frame, bigger photo, “n / N” on the ribbon). “Download all” saves them in order (500 ms apart); Share sends all files.
 - **Team chart:** add/remove/reorder members (max 11); row layout `1 → 1 → rows of ≤3` (4 extra → 2+2); each member photo has a crop box (drag + zoom) stored as `{zoom, fx, fy}`.
 - **Export:** PNG or JPEG; file names `fodern-<template>-<size>-YYYYMMDD-HHMM[-n].<ext>`; Web Share button where `navigator.canShare({files})` is true.
 - **Drafts:** text, choices and team list are saved in `localStorage` (`ts_draft_v1`); photos are not saved. “Reset texts” link per template.
@@ -138,7 +140,7 @@ Posts are shown ~390 px wide on phones (≈ ⅓ scale). Current sizes (canvas px
 - `texture-strip.jpg` (people-free strip from the team post) → `textures/green.jpg`, `textures/grey.jpg` (1080×1920, strip tiled with alternating mirror + 90 px crossfade, darkened).
 - `logo-original.jpg` → `brand/logo-{emblem,full}-transparent[-dark].png` (white removed incl. holes inside letters; JPEG pink fringe around the red Arabic text cleaned; book pages are light grey ~217–222 so they stay solid). `logo-emblem.png`/`logo-full.png` → `brand/emblem.png`, `brand/logo-full.png` (on white).
 - Masks: `masks/<shape>-{post,story}.png` (white + soft alpha, Gaussian blur 26–34).
-Since the B1.5 style, the app loads only `brand/logo-emblem-transparent.png`. `public/textures/`, `public/masks/`, `brand/logo-emblem-transparent-dark.png` and the texture/mask parts of the generator are **unused**; they were left in place until the owner agrees to delete them.
+Since the B1.5 style (and still with layout 4), the app loads only `brand/logo-emblem-transparent.png`. `public/textures/`, `public/masks/`, `brand/logo-emblem-transparent-dark.png` and the texture/mask parts of the generator are **unused**; they were left in place until the owner agrees to delete them.
 
 ---
 
@@ -148,9 +150,10 @@ Done (in the session, on the local dev server, in a browser):
 - Login: redirect when logged out, 401 on API, wrong password rejected, right password accepted.
 - 2026-12-08, B1.5 style: every template in post size with a generated TEST photo (gradient + shapes) and realistic text, condolence with and without photo, team chart, carousel slide 2/2; visit, announcement and team in story size; footer with and without handle/slogan. No console errors.
 - `npx tsc --noEmit` and `npm run build` pass with the B1.5 change.
+- 2026-12-12, layout 4: every template in post size with a generated TEST photo and realistic text (condolence with and without photo, team chart, carousel slide 2/2); invite, announcement and team in story size. No console errors. `npx tsc --noEmit` and `npm run build` pass.
 - Earlier style (76789f2): carousel produced 3 JPEG files in order; draft survives reload; member crop changes the output.
 
-**Not tested:** downloading/sharing files with the B1.5 style (it uses the same `renderPost` as the preview, but no file was saved in this session); every template in story size (only visit, announcement and team were looked at); real phones (especially iPhone Safari): photo drag/pinch, multiple downloads at once (Safari may only save the first — Share is the fallback), Web Share to WhatsApp, PNG save. The live site itself was not opened by the agent (URL unconfirmed).
+**Not tested:** downloading/sharing files with the new style (it uses the same `renderPost` as the preview, but no file was saved in this session); every template in story size (only invite, announcement and team were looked at for layout 4); real phones (especially iPhone Safari): photo drag/pinch, multiple downloads at once (Safari may only save the first — Share is the fallback), Web Share to WhatsApp, PNG save. The live site itself was not opened by the agent (URL unconfirmed).
 
 ---
 
@@ -178,4 +181,4 @@ Done (in the session, on the local dev server, in a browser):
 6. Delete the unused textures, masks, dark logo and generator code from the old style, once the owner agrees. [Your call]
 
 ### Next big request from the owner: **video version of the templates**
-Not started; nothing decided. The owner will describe what they want. Points to clarify with them before building (questions, not decisions): which templates, video length, input (photos vs video clips), what animates (photo, pill, text, pattern), output format (MP4 for Instagram Reels/Stories, WhatsApp), and whether it must also be generated in the browser like the images.
+Not started; nothing decided. The owner will describe what they want. Points to clarify with them before building (questions, not decisions): which templates, video length, input (photos vs video clips), what animates (photo, band, ribbon, text), output format (MP4 for Instagram Reels/Stories, WhatsApp), and whether it must also be generated in the browser like the images.

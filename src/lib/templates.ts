@@ -1,4 +1,4 @@
-import { chrome, COLOUR, drawBackground, drawFooter, drawHeader, drawInfoRow, drawPhotoBox, drawPhotoIn, drawPill, drawRibbon, K, MOURN, regions, type Box, type InfoItem, type Tone } from './render/common'
+import { chrome, COLOUR, drawBand, drawFooter, drawInfoGrid, drawInfoLine, drawLogoTab, drawPhotoArea, drawPhotoBox, drawRibbon, K, MOURN, regions, type Box, type InfoItem, type Tone } from './render/common'
 import { drawStack, isArabic, wrap, type Line, type Run } from './render/text'
 import { SIZES, type Member, type PhotoState, type RC, type SizeKey } from './render/types'
 
@@ -55,13 +55,6 @@ function twoTone(text: string, size: number, first = K.red, rest = K.green): Run
   const b = s.slice(i + 1).trim()
   if (isArabic(s)) return [cairo(b, size, rest), cairo(' ', size, rest), cairo(a, size, first)]
   return [cairo(a, size, first), cairo(' ', size, rest), cairo(b, size, rest)]
-}
-
-/** Background, header and footer: the frame every post shares. */
-function base(rc: RC, tone: Tone = COLOUR) {
-  drawBackground(rc, tone)
-  drawHeader(rc, tone)
-  drawFooter(rc, tone)
 }
 
 
@@ -130,35 +123,50 @@ const teamFields: FieldDef[] = [
 
 // ---------------------------------------------------------------------------------------------
 
-/** Per-template layout: photo width, height kept for the text block, and whether an info card sits under it. */
+/**
+ * Per-template layout: height kept for the text block under the band (post px), the lowest the band
+ * may sit on the left edge (`maxLeft`), and the ribbon's icon. The photo takes everything above the band.
+ */
 const SPEC = {
-  visit: { photoW: 860, textH: 120, info: true },
-  invite: { photoW: 760, textH: 160, info: true },
-  recap: { photoW: 940, textH: 150, info: false },
-  announce: { photoW: 900, textH: 440, info: false },
-  congrats: { photoW: 760, textH: 215, info: false },
-  eid: { photoW: 900, textH: 180, info: false },
-  national: { photoW: 900, textH: 195, info: false },
-  condolence: { photoW: 600, textH: 190, info: false },
-  slide: { photoW: 940, textH: 0, info: false },
+  visit: { textH: 200 },
+  invite: { textH: 360 },
+  recap: { textH: 180 },
+  announce: { textH: 440 },
+  congrats: { textH: 230 },
+  eid: { textH: 200 },
+  national: { textH: 210 },
+  condolence: { textH: 200 },
+  slide: { textH: 0, maxLeft: 1110 },
 }
 type SpecKey = keyof typeof SPEC
 
 const boxOf = (k: SpecKey) => (size: SizeKey) => regions(size, SPEC[k]).photo
 
-/**
- * The standard composition: photo, pill on its bottom edge, text block, optional info card.
- * Without info items the text block centres in the space the card would have used.
- */
-function standard(rc: RC, k: SpecKey, photo: PhotoState, pill: Parameters<typeof drawPill>[3], lines: Line[], info: InfoItem[] = [], tone: Tone = COLOUR) {
+type Ribbon = Parameters<typeof drawRibbon>[1]
+
+/** Paper, photo, band, logo tab, ribbon and footer. Returns the layout so the template can place its text. */
+function frame(rc: RC, k: SpecKey, photo: PhotoState, ribbon: Ribbon, tone: Tone = COLOUR, fill?: string) {
   const r = regions(rc.size, SPEC[k])
-  base(rc, tone)
-  drawPhotoIn(rc, photo, r.photo, { label: PHOTO_LABEL, grey: tone.grey })
-  drawPill(rc, rc.W / 2, r.photo.y + r.photo.h, pill, tone)
-  const bottom = r.info && info.length ? r.textBottom : r.info ? r.contentBottom : r.textBottom
-  if (lines.length) drawStack(rc, lines, { x: rc.W / 2, align: 'center', maxWidth: rc.W - 140, middle: (r.textTop + bottom) / 2 })
-  if (r.info && info.length) drawInfoRow(rc, info, r.infoTop)
+  rc.ctx.fillStyle = tone.paper
+  rc.ctx.fillRect(0, 0, rc.W, rc.H)
+  drawPhotoArea(rc, photo, r.left, { label: PHOTO_LABEL, grey: tone.grey, fill })
+  drawBand(rc, r.left, tone)
+  drawLogoTab(rc, tone)
+  drawRibbon(rc, ribbon, tone)
+  drawFooter(rc, tone)
+  return r
 }
+
+const RIGHT = 1080 - 70
+const TEXT_W = 1080 - 140
+
+/** Right-aligned text block under the band. Returns its bottom. */
+function textBlock(rc: RC, lines: Line[], top: number): number {
+  return drawStack(rc, lines, { x: RIGHT, align: 'right', maxWidth: TEXT_W, top }).bottom
+}
+
+/** A Turkish line, right-aligned under the Arabic (italic Playfair, tile blue). */
+const trLine = (text: string, size = 32, gap = 4): Line => ({ runs: [play(text, size, K.blue, true, 700)], gap })
 
 export const TEMPLATES: TemplateDef[] = [
   {
@@ -169,15 +177,17 @@ export const TEMPLATES: TemplateDef[] = [
     box: boxOf('visit'),
     draw(rc, v, photo) {
       const t = reader(visitFields, v)
-      const lines: Line[] = [{ runs: [cairo(`إلى ${t('nameAr')}`, 52, K.green), cairo(' ', 52, K.green), cairo('زيارة', 52, K.red)], lh: 1.25 }]
+      const r = frame(rc, 'visit', photo, { icon: 'pin', ar: 'زيارة', tr: 'Ziyaret' })
+      const lines: Line[] = [{ runs: [cairo(`إلى ${t('nameAr')}`, 60, K.green), cairo(' ', 60, K.green), cairo('زيارة', 60, K.red)], lh: 1.2 }]
       const tr = t('nameTr')
-      if (tr) lines.push({ runs: [play(`${tr} Ziyareti`, 32)], gap: 6 })
+      if (tr) lines.push(trLine(`${tr} Ziyareti`))
+      const bottom = textBlock(rc, lines, r.textTop)
       const info: InfoItem[] = []
       const date = t('date')
       const place = t('place')
       if (date) info.push({ icon: 'calendar', color: K.red, ar: 'التاريخ', tr: 'Tarih', value: date })
       if (place) info.push({ icon: 'pin', color: K.teal, ar: 'المكان', tr: 'Yer', value: place })
-      standard(rc, 'visit', photo, { ar: 'زيارة', tr: 'Ziyaret' }, lines, info)
+      if (info.length) drawInfoLine(rc, info, RIGHT, bottom + 16)
     },
   },
   {
@@ -188,20 +198,22 @@ export const TEMPLATES: TemplateDef[] = [
     box: boxOf('invite'),
     draw(rc, v, photo) {
       const t = reader(inviteFields, v)
+      const r = frame(rc, 'invite', photo, { icon: 'calendar', ar: 'دعوة', tr: 'Davet' })
       // label pieces kept separate: in a right-to-left run, trailing spaces end up on the wrong side
       const lines: Line[] = [
         { runs: [sans('DAVETLİSİNİZ', 22, K.red, 700), sans('  ·  ', 22, K.red, 700), sans('ندعوكم لحضور', 22, K.red, 700)] },
         { runs: twoTone(t('titleAr')!, 60), gap: 4, lh: 1.2 },
       ]
       const tr = t('titleTr')
-      if (tr) lines.push({ runs: [play(tr, 32)], gap: 4 })
+      if (tr) lines.push(trLine(tr))
+      const bottom = textBlock(rc, lines, r.textTop)
       const info: InfoItem[] = [{ icon: 'calendar', color: K.red, ar: 'التاريخ', tr: 'Tarih', value: t('date')! }]
       const time = t('time')
       if (time) info.push({ icon: 'clock', color: K.green, ar: 'الوقت', tr: 'Saat', value: time })
-      info.push({ icon: 'pin', color: K.red, ar: 'المكان', tr: 'Yer', value: t('place')! })
+      info.push({ icon: 'pin', color: K.teal, ar: 'المكان', tr: 'Yer', value: t('place')! })
       const link = t('link')
-      if (link) info.push({ icon: 'link', color: K.green, ar: 'التسجيل', tr: 'Kayıt', value: link })
-      standard(rc, 'invite', photo, { ar: 'دعوة', tr: 'Davet' }, lines, info)
+      if (link) info.push({ icon: 'link', color: K.red, ar: 'التسجيل', tr: 'Kayıt', value: link })
+      drawInfoGrid(rc, info, RIGHT, TEXT_W, bottom + 18)
     },
   },
   {
@@ -212,12 +224,13 @@ export const TEMPLATES: TemplateDef[] = [
     box: boxOf('recap'),
     draw(rc, v, photo) {
       const t = reader(recapFields, v)
-      const lines: Line[] = [{ runs: twoTone(t('titleAr')!, 52), lh: 1.25 }]
+      const r = frame(rc, 'recap', photo, { icon: 'camera', ar: 'من فعالياتنا', tr: 'Etkinlikten' })
+      const lines: Line[] = [{ runs: twoTone(t('titleAr')!, 60), lh: 1.2 }]
       const tr = t('titleTr')
-      if (tr) lines.push({ runs: [play(tr, 32, K.blue, true, 600)], gap: 4 })
+      if (tr) lines.push(trLine(tr))
+      const bottom = textBlock(rc, lines, r.textTop)
       const date = t('date')
-      if (date) lines.push({ runs: [sans(date, 22, K.meta, 600)], gap: 8 })
-      standard(rc, 'recap', photo, { ar: 'من فعالياتنا', tr: 'Etkinlikten' }, lines)
+      if (date) drawInfoLine(rc, [{ icon: 'calendar', color: K.red, ar: 'التاريخ', tr: 'Tarih', value: date }], RIGHT, bottom + 16)
     },
   },
   {
@@ -228,28 +241,26 @@ export const TEMPLATES: TemplateDef[] = [
     box: boxOf('announce'),
     draw(rc, v, photo) {
       const t = reader(announceFields, v)
-      const colW = rc.W - 160
+      const r = frame(rc, 'announce', photo, { icon: 'megaphone', ar: 'إعلان', tr: 'Duyuru' })
       const lines: Line[] = []
-      const titleSt = { font: 'cairo' as const, size: 46, weight: 900, color: K.green }
-      wrap(rc, t('titleAr')!, titleSt, colW, 2).forEach((s, i) =>
-        lines.push({ runs: i === 0 ? twoTone(s, 46) : [{ ...titleSt, text: s }], lh: 1.25 }),
-      )
+      const titleSt = { font: 'cairo' as const, size: 48, weight: 900, color: K.green }
+      wrap(rc, t('titleAr')!, titleSt, TEXT_W, 2).forEach((s, i) => lines.push({ runs: i === 0 ? twoTone(s, 48) : [{ ...titleSt, text: s }], lh: 1.25 }))
       const bodyAr = t('bodyAr')
       if (bodyAr) {
         const st = { font: 'sans' as const, size: 24, weight: 400, color: K.meta }
-        wrap(rc, bodyAr, st, colW, 3).forEach((s, i) => lines.push({ runs: [{ ...st, text: s }], gap: i ? 0 : 10, lh: 1.5 }))
+        wrap(rc, bodyAr, st, TEXT_W, 3).forEach((s, i) => lines.push({ runs: [{ ...st, text: s }], gap: i ? 0 : 8, lh: 1.5 }))
       }
       const titleTr = t('titleTr')
       if (titleTr) {
-        const st = { font: 'playfair' as const, size: 30, weight: 700, color: K.blue }
-        wrap(rc, titleTr, st, colW, 2).forEach((s, i) => lines.push({ runs: [{ ...st, text: s }], gap: i ? 0 : 16, lh: 1.25 }))
+        const st = { font: 'playfair' as const, size: 30, weight: 700, color: K.blue, italic: true }
+        wrap(rc, titleTr, st, TEXT_W, 2).forEach((s, i) => lines.push({ runs: [{ ...st, text: s }], gap: i ? 0 : 14, lh: 1.25 }))
       }
       const bodyTr = t('bodyTr')
       if (bodyTr) {
         const st = { font: 'sans' as const, size: 22, weight: 400, color: K.sub }
-        wrap(rc, bodyTr, st, colW, 3).forEach((s, i) => lines.push({ runs: [{ ...st, text: s }], gap: i ? 0 : 6, lh: 1.5 }))
+        wrap(rc, bodyTr, st, TEXT_W, 3).forEach((s, i) => lines.push({ runs: [{ ...st, text: s }], gap: i ? 0 : 4, lh: 1.5 }))
       }
-      standard(rc, 'announce', photo, { ar: 'إعلان', tr: 'Duyuru' }, lines)
+      textBlock(rc, lines, r.textTop)
     },
   },
   {
@@ -260,9 +271,10 @@ export const TEMPLATES: TemplateDef[] = [
     box: boxOf('congrats'),
     draw(rc, v, photo) {
       const t = reader(congratsFields, v)
-      const lines: Line[] = [{ runs: [cairo('ألف مبروك', 46, K.red)], lh: 1.25 }, { runs: [cairo(t('nameAr')!, 60, K.green)], lh: 1.25 }]
+      const r = frame(rc, 'congrats', photo, { icon: 'star', ar: 'تهنئة', tr: 'Tebrik' })
+      const lines: Line[] = [{ runs: [cairo('ألف مبروك', 44, K.red)], lh: 1.25 }, { runs: [cairo(t('nameAr')!, 62, K.green)], lh: 1.2 }]
       const tr = t('nameTr')
-      if (tr) lines.push({ runs: [play(`Tebrikler, ${tr}!`, 32, K.blue, true, 600)], gap: 2 })
+      if (tr) lines.push(trLine(`Tebrikler, ${tr}!`))
       const occ = [t('occAr'), t('occTr')].filter(Boolean) as string[]
       if (occ.length) {
         const runs: Run[] = []
@@ -271,9 +283,9 @@ export const TEMPLATES: TemplateDef[] = [
           if (i) runs.push(sans('   ·   ', 22, K.grey))
           runs.push(sans(s, 22, K.meta, 600))
         })
-        lines.push({ runs, gap: 6 })
+        lines.push({ runs, gap: 8 })
       }
-      standard(rc, 'congrats', photo, { ar: 'تهنئة', tr: 'Tebrik' }, lines)
+      textBlock(rc, lines, r.textTop)
     },
   },
   {
@@ -284,12 +296,13 @@ export const TEMPLATES: TemplateDef[] = [
     box: boxOf('eid'),
     draw(rc, v, photo) {
       const t = reader(eidFields, v)
-      const lines: Line[] = [{ runs: twoTone(t('greetAr')!, 76), lh: 1.25 }]
+      const r = frame(rc, 'eid', photo, { icon: 'moon', ar: t('tagAr'), tr: t('tagTr') })
+      const lines: Line[] = [{ runs: twoTone(t('greetAr')!, 76), lh: 1.2 }]
       const tr = t('greetTr')
-      if (tr) lines.push({ runs: [play(tr, 34, K.blue, true, 600)], gap: 2 })
+      if (tr) lines.push(trLine(tr, 34))
       const extra = t('lineAr')
-      if (extra) lines.push({ runs: [sans(extra, 24, K.meta, 600)], gap: 6 })
-      standard(rc, 'eid', photo, { ar: t('tagAr'), tr: t('tagTr') }, lines)
+      if (extra) lines.push({ runs: [sans(extra, 24, K.meta, 600)], gap: 8 })
+      textBlock(rc, lines, r.textTop)
     },
   },
   {
@@ -300,15 +313,16 @@ export const TEMPLATES: TemplateDef[] = [
     box: boxOf('national'),
     draw(rc, v, photo) {
       const t = reader(nationalFields, v)
+      const r = frame(rc, 'national', photo, { icon: 'flag', ar: 'ذكرى', tr: 'Anma' })
       const lines: Line[] = []
       const kicker = t('kicker')
       if (kicker) lines.push({ runs: [sans(kicker, 24, K.red, 700)] })
-      lines.push({ runs: twoTone(t('titleAr')!, 60), gap: 2, lh: 1.25 })
+      lines.push({ runs: twoTone(t('titleAr')!, 60), gap: 2, lh: 1.2 })
       const tr = t('titleTr')
-      if (tr) lines.push({ runs: [play(tr, 32)], gap: 2 })
+      if (tr) lines.push(trLine(tr))
+      const bottom = textBlock(rc, lines, r.textTop)
       const date = t('date')
-      if (date) lines.push({ runs: [sans(date, 22, K.meta, 600)], gap: 8 })
-      standard(rc, 'national', photo, { ar: 'ذكرى', tr: 'Anma' }, lines)
+      if (date) drawInfoLine(rc, [{ icon: 'calendar', color: K.red, ar: 'التاريخ', tr: 'Tarih', value: date }], RIGHT, bottom + 14)
     },
   },
   {
@@ -318,32 +332,26 @@ export const TEMPLATES: TemplateDef[] = [
     fields: condolenceFields,
     box: boxOf('condolence'),
     draw(rc, v, photo) {
-      // Mourning version: grey tones, black corner ribbon, black-and-white photo (optional).
+      // Mourning version: grey tones, black band and ribbon, black-and-white photo (optional).
       const t = reader(condolenceFields, v)
       const tr = t('nameTr')
-      const trLine = tr ? `${tr} için Allah’tan rahmet, ailesine başsağlığı dileriz.` : null
+      const trText = tr ? `${tr} için Allah’tan rahmet, ailesine başsağlığı dileriz.` : null
+      const r = frame(rc, 'condolence', photo, { ar: 'تعزية', tr: 'Taziye' }, MOURN, '#2A2A2A')
+      const verse: Run = { text: t('verse')!, font: 'amiri', size: 46, weight: 700, color: '#3A3A3A' }
       if (photo.img) {
-        const lines: Line[] = [
-          { runs: [{ text: t('verse')!, font: 'amiri', size: 44, weight: 700, color: '#3A3A3A' }], lh: 1.5 },
-          { runs: [cairo(t('nameAr')!, 54, MOURN.ink)], gap: 6, lh: 1.25 },
-        ]
-        if (trLine) lines.push({ runs: [play(trLine, 24, '#5A5A5A', true, 600)], gap: 4 })
-        standard(rc, 'condolence', photo, { ar: 'تعزية', tr: 'Taziye' }, lines, [], MOURN)
+        const lines: Line[] = [{ runs: [verse], lh: 1.5 }, { runs: [cairo(t('nameAr')!, 56, '#161616')], gap: 4, lh: 1.2 }]
+        if (trText) lines.push({ runs: [play(trText, 24, '#5A5A5A', true, 600)], gap: 6 })
+        textBlock(rc, lines, r.textTop)
       } else {
-        // no photo: the pill and a larger text block centred in the content band
+        // no photo: the verse sits large in the dark area, the name under the band
         const c = chrome(rc.size)
-        base(rc, MOURN)
-        const lines: Line[] = [
-          { runs: [{ text: t('verse')!, font: 'amiri', size: 58, weight: 700, color: '#3A3A3A' }], lh: 1.6 },
-          { runs: [], rule: { color: '#BDBDBD', width: 2 }, maxWidth: 160, gap: 26 },
-          { runs: [cairo(t('nameAr')!, 68, MOURN.ink)], gap: 22, lh: 1.25 },
-        ]
-        if (trLine) lines.push({ runs: [play(trLine, 26, '#5A5A5A', true, 600)], gap: 8 })
-        const mid = (c.contentTop + 90 + c.contentBottom) / 2
-        drawPill(rc, rc.W / 2, c.contentTop + 40, { ar: 'تعزية', tr: 'Taziye' }, MOURN)
-        drawStack(rc, lines, { x: rc.W / 2, align: 'center', maxWidth: rc.W - 160, middle: mid })
+        const areaTop = c.top + 190
+        const areaBottom = r.right - 30
+        drawStack(rc, [{ runs: [{ ...verse, size: 64, color: '#F3F3F1' }], lh: 1.6 }], { x: rc.W / 2, align: 'center', maxWidth: rc.W - 160, middle: (areaTop + areaBottom) / 2 })
+        const lines: Line[] = [{ runs: [cairo(t('nameAr')!, 60, '#161616')], lh: 1.2 }]
+        if (trText) lines.push({ runs: [play(trText, 24, '#5A5A5A', true, 600)], gap: 6 })
+        textBlock(rc, lines, r.textTop)
       }
-      drawRibbon(rc)
     },
   },
   {
@@ -358,7 +366,7 @@ export const TEMPLATES: TemplateDef[] = [
   },
 ]
 
-/** Recap carousel: slides 2..N. Same frame, a bigger photo, and an "n / N" counter in the pill. values: { index, total }. */
+/** Recap carousel: slides 2..N. Same frame, a bigger photo, and an "n / N" counter on the ribbon. values: { index, total }. */
 export const RECAP_SLIDE: TemplateDef = {
   id: 'recap-slide',
   label: { ar: 'شريحة', tr: 'Slayt' },
@@ -366,7 +374,7 @@ export const RECAP_SLIDE: TemplateDef = {
   fields: [],
   box: boxOf('slide'),
   draw(rc, v, photo) {
-    standard(rc, 'slide', photo, { text: `${v.index ?? ''} / ${v.total ?? ''}` }, [])
+    frame(rc, 'slide', photo, { icon: 'camera', big: `${v.index ?? ''} / ${v.total ?? ''}`, ar: 'من فعالياتنا' })
   },
 }
 
@@ -415,17 +423,25 @@ function rowsFor(n: number): number[][] {
 function drawTeam(rc: RC, t: (k: string) => string | null, members: Member[]) {
   const { ctx, W } = rc
   const c = chrome(rc.size)
-  base(rc)
+  // No photo: the top area is deep green and carries the title; the chart sits on the paper below.
+  const left = c.top + 430
+  ctx.fillStyle = COLOUR.paper
+  ctx.fillRect(0, 0, W, rc.H)
+  drawPhotoArea(rc, { img: null, zoom: 1, ox: 0, oy: 0 }, left, { label: '', fill: '#0E3323' })
+  drawBand(rc, left, COLOUR)
+  drawLogoTab(rc, COLOUR)
+  drawRibbon(rc, { icon: 'users', ar: 'الفريق', tr: 'Ekip' }, COLOUR)
+  drawFooter(rc, COLOUR)
 
-  const head: Line[] = [{ runs: twoTone(t('titleAr')!, rc.story ? 60 : 52), lh: 1.25 }]
+  const head: Line[] = [{ runs: twoTone(t('titleAr')!, rc.story ? 60 : 54, '#F07261', K.white), lh: 1.2 }]
   const sub: Run[] = []
   const tr = t('titleTr')
   const term = t('term')
-  if (tr) sub.push(play(tr, 30))
-  if (tr && term) sub.push(sans('   |   ', 24, K.grey))
-  if (term) sub.push(sans(term, 24, K.meta, 600))
+  if (tr) sub.push(play(tr, 30, '#9ED8D2', true, 700))
+  if (tr && term) sub.push(sans('   |   ', 24, '#7FA393'))
+  if (term) sub.push(sans(term, 24, '#DDE7E1', 600))
   if (sub.length) head.push({ runs: sub, gap: 2 })
-  const headBox = drawStack(rc, head, { x: W / 2, align: 'center', maxWidth: W - 160, top: c.contentTop + 6 })
+  drawStack(rc, head, { x: RIGHT, align: 'right', maxWidth: W - 70 - 230, top: c.top + 176 })
 
   const rows = rowsFor(members.length)
   if (!rows.length) return
@@ -434,8 +450,8 @@ function drawTeam(rc: RC, t: (k: string) => string | null, members: Member[]) {
   const GAP = 56
   const rowH = PH + 12 + TEXT
   const total = rows.length * rowH + (rows.length - 1) * GAP
-  const areaTop = headBox.bottom + (rc.story ? 56 : 30)
-  const areaBottom = c.contentBottom
+  const areaTop = left + 90 + (rc.story ? 30 : 0)
+  const areaBottom = c.footerLine - 24
   const k = Math.min(rc.story ? 1.2 : 1, (areaBottom - areaTop) / total)
   let y = areaTop + (areaBottom - areaTop - total * k) / 2
 
