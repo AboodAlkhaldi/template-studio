@@ -33,8 +33,18 @@ function family(rc: RC, f: FontKey): string {
   return `${plex}, ${plexAr}, sans-serif`
 }
 
+/**
+ * All Arabic text in the posts is set in Amiri (the face of the condolence verse), whatever font the
+ * run asks for; Latin/Turkish keeps its own font. Amiri looks smaller than Cairo/Plex at the same px,
+ * so swapped runs are drawn 12 % larger, and Amiri only has 400 and 700.
+ */
+const AMIRI_BOOST = 1.12
+const arabicFace = (r: Run) => r.font !== 'playfair' && isArabic(r.text)
+const effSize = (r: Run) => (arabicFace(r) && r.font !== 'amiri' ? r.size * AMIRI_BOOST : r.size)
+
 export function fontOf(rc: RC, r: Run, k = 1): string {
-  const px = Math.round(r.size * k * 10) / 10
+  const px = Math.round(effSize(r) * k * 10) / 10
+  if (arabicFace(r)) return `${(r.weight ?? 400) >= 600 ? 700 : 400} ${px}px ${family(rc, 'amiri')}`
   return `${r.italic ? 'italic ' : ''}${r.weight ?? 400} ${px}px ${family(rc, r.font)}`
 }
 
@@ -57,8 +67,9 @@ export function runsWidth(rc: RC, runs: Run[], k = 1): number {
 
 function lineHeight(line: Line, k: number): number {
   if (line.rule) return line.rule.width
-  const max = Math.max(...line.runs.map((r) => r.size))
-  const lh = line.lh ?? 1.3
+  const max = Math.max(...line.runs.map(effSize))
+  // Amiri's marks (tashkeel) rise high and dip low: give Arabic lines a bit more room
+  const lh = line.runs.some(arabicFace) ? Math.max(line.lh ?? 1.3, 1.45) : (line.lh ?? 1.3)
   return max * lh * k
 }
 

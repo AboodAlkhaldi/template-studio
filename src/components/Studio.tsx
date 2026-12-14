@@ -50,6 +50,7 @@ async function loadFonts() {
     `700 40px ${FONTS.cairo}`,
     `800 40px ${FONTS.cairo}`,
     `900 40px ${FONTS.cairo}`,
+    `400 40px ${FONTS.amiri}`,
     `700 40px ${FONTS.amiri}`,
     `400 20px ${FONTS.plex}`,
     `600 20px ${FONTS.plex}`,
