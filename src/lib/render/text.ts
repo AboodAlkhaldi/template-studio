@@ -129,25 +129,43 @@ export function drawStack(rc: RC, lines: Line[], o: StackOptions): { top: number
   return { top, bottom: y }
 }
 
-/** Greedy word wrap of one text into lines that fit maxWidth at the run's size. */
-export function wrap(rc: RC, text: string, style: Omit<Run, 'text'>, maxWidth: number, maxLines = 4): string[] {
-  const words = text.split(/\s+/).filter(Boolean)
+/**
+ * Greedy word wrap into lines that fit maxWidth at the run's size. Line breaks the user typed are kept.
+ * Past `maxLines` the last kept line ends with "…".
+ */
+export function wrap(rc: RC, text: string, style: Omit<Run, 'text'>, maxWidth: number, maxLines = 40): string[] {
   const lines: string[] = []
-  let cur = ''
-  for (const w of words) {
-    const next = cur ? `${cur} ${w}` : w
-    if (runsWidth(rc, [{ ...style, text: next }]) <= maxWidth || !cur) {
-      cur = next
-    } else {
-      lines.push(cur)
-      cur = w
+  for (const para of text.split(/\r?\n/)) {
+    const words = para.split(/\s+/).filter(Boolean)
+    let cur = ''
+    for (const w of words) {
+      const next = cur ? `${cur} ${w}` : w
+      if (runsWidth(rc, [{ ...style, text: next }]) <= maxWidth || !cur) {
+        cur = next
+      } else {
+        lines.push(cur)
+        cur = w
+      }
     }
+    if (cur) lines.push(cur)
   }
-  if (cur) lines.push(cur)
   if (lines.length > maxLines) {
     const kept = lines.slice(0, maxLines)
     kept[maxLines - 1] = kept[maxLines - 1] + '…'
     return kept
   }
   return lines
+}
+
+/** Height drawStack would give these lines (same shrink-to-fit rules), without drawing. */
+export function measureStack(rc: RC, lines: Line[], maxWidth: number): number {
+  return lines.reduce((sum, l, i) => {
+    let k = 1
+    if (!l.rule) {
+      const w = runsWidth(rc, l.runs, 1)
+      const maxW = l.maxWidth ?? maxWidth
+      if (w > maxW) k = Math.max(0.55, maxW / w)
+    }
+    return sum + lineHeight(l, k) + (i > 0 ? (l.gap ?? 0) : 0)
+  }, 0)
 }

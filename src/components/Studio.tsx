@@ -573,17 +573,17 @@ export default function Studio() {
                   <div className="fields">
                     <div className="field">
                       <label htmlFor={`${m.id}-ra`}>{t('roleAr')}</label>
-                      <input id={`${m.id}-ra`} dir="rtl" maxLength={30} value={m.roleAr} onChange={(e) => updateMember(m.id, { roleAr: e.target.value })} />
+                      <input id={`${m.id}-ra`} dir="rtl" maxLength={80} value={m.roleAr} onChange={(e) => updateMember(m.id, { roleAr: e.target.value })} />
                     </div>
                     <div className="field">
                       <label htmlFor={`${m.id}-rt`}>
                         {t('roleTr')} <span className="opt">({t('optional')})</span>
                       </label>
-                      <input id={`${m.id}-rt`} dir="ltr" maxLength={34} value={m.roleTr} onChange={(e) => updateMember(m.id, { roleTr: e.target.value })} />
+                      <input id={`${m.id}-rt`} dir="ltr" maxLength={80} value={m.roleTr} onChange={(e) => updateMember(m.id, { roleTr: e.target.value })} />
                     </div>
                     <div className="field">
                       <label htmlFor={`${m.id}-n`}>{t('name')}</label>
-                      <input id={`${m.id}-n`} dir="rtl" maxLength={26} value={m.name} onChange={(e) => updateMember(m.id, { name: e.target.value })} />
+                      <input id={`${m.id}-n`} dir="rtl" maxLength={80} value={m.name} onChange={(e) => updateMember(m.id, { name: e.target.value })} />
                     </div>
                   </div>
                   <div className="actions">
@@ -647,11 +647,11 @@ export default function Studio() {
             </div>
             <div className="field">
               <label htmlFor="s-slogan-ar">{t('sloganAr')}</label>
-              <input id="s-slogan-ar" dir="rtl" maxLength={40} value={settings.sloganAr} onChange={(e) => saveSettings({ ...settings, sloganAr: e.target.value })} />
+              <input id="s-slogan-ar" dir="rtl" maxLength={120} value={settings.sloganAr} onChange={(e) => saveSettings({ ...settings, sloganAr: e.target.value })} />
             </div>
             <div className="field">
               <label htmlFor="s-slogan-tr">{t('sloganTr')}</label>
-              <input id="s-slogan-tr" dir="ltr" maxLength={40} value={settings.sloganTr} onChange={(e) => saveSettings({ ...settings, sloganTr: e.target.value })} />
+              <input id="s-slogan-tr" dir="ltr" maxLength={120} value={settings.sloganTr} onChange={(e) => saveSettings({ ...settings, sloganTr: e.target.value })} />
             </div>
             <p className="hint" style={{ textAlign: 'start' }}>
               {t('settingsNote')}

@@ -1,5 +1,5 @@
 import { type PhotoState, type RC, type SizeKey, SIZES } from './types'
-import { drawStack, runsWidth, type Line, type Run } from './text'
+import { drawStack, measureStack, runsWidth, wrap, type Line, type Run } from './text'
 
 /**
  * Style “Layout 4 · diagonal tatreez band” (chosen 2026-12-12):
@@ -86,16 +86,24 @@ export function chrome(size: SizeKey) {
   return { W, H, story, top, footerLine }
 }
 
+/** Smallest photo height kept on the left edge, so very long texts still leave a real photo. */
+export const MIN_LEFT = { post: 470, story: 760 }
+
+/** Tallest text block that fits under the band when the photo is at its smallest. */
+export function maxTextH(size: SizeKey): number {
+  return chrome(size).footerLine - 20 - (BAND_H + EDGE_H + 16) - MIN_LEFT[size]
+}
+
 /**
- * Where the slanted photo ends for a text block of height `textH` (post coordinates).
+ * Where the slanted photo ends for a text block of height `textH`.
  * `left` is the bottom of the photo at the left edge; the right edge is `SLANT` higher.
- * `maxLeft` keeps short texts from pushing the band too low (the post would feel empty at the bottom).
+ * `maxLeft` (post px) keeps short texts from pushing the band too low, so the bottom doesn't look empty.
  */
 export function regions(size: SizeKey, o: { textH: number; maxLeft?: number }) {
   const c = chrome(size)
   const room = c.footerLine - 20 - (BAND_H + EDGE_H + 16) - o.textH
   const cap = (o.maxLeft ?? 890) + (c.story ? 410 : 0)
-  const left = Math.round(Math.min(cap, room))
+  const left = Math.round(Math.max(MIN_LEFT[size], Math.min(cap, room)))
   const photo: Box = { x: 0, y: 0, w: c.W, h: left }
   return { ...c, left, right: left - SLANT, photo, textTop: left + BAND_H + EDGE_H + 16 }
 }
@@ -387,7 +395,7 @@ export function drawRibbon(rc: RC, label: { icon?: IconKey; ar?: string | null; 
   const tr = (label.big ? label.ar : label.tr)?.trim() ?? ''
   const arRun: Run = { text: ar, font: 'cairo', size: 26, weight: 900, color: K.white }
   const trRun: Run = { text: label.big ? tr : tr.toLocaleUpperCase('tr-TR'), font: label.big ? 'cairo' : 'sans', size: label.big ? 18 : 14, weight: label.big ? 800 : 700, color: K.white, spacing: label.big ? 0 : 2 }
-  const w = Math.max(112, Math.ceil(Math.max(ar ? runsWidth(rc, [arRun]) : 0, tr ? runsWidth(rc, [trRun]) : 0)) + 30)
+  const w = Math.min(320, Math.max(112, Math.ceil(Math.max(ar ? runsWidth(rc, [arRun]) : 0, tr ? runsWidth(rc, [trRun]) : 0)) + 30))
   const x = 60
   const contentTop = c.top + 70
   const hasIcon = !!label.icon
@@ -464,55 +472,95 @@ export interface InfoItem {
   sub?: string | null // second value line (Turkish), in blue
 }
 
-/** One line of info, right to left: icon + value per item. Returns the line's bottom. */
-export function drawInfoLine(rc: RC, items: InfoItem[], right: number, top: number): number {
+/**
+ * Info as a flowing line, right to left: icon + value per item. Items that don't fit move to the
+ * next row. `k` scales everything. With `dry` nothing is drawn. Returns the height used.
+ */
+export function infoLine(rc: RC, items: InfoItem[], right: number, width: number, top: number, k = 1, dry = false): number {
   const { ctx } = rc
-  let x = right
-  const mid = top + 16
+  const icon = 24 * k
+  const rowH = 32 * k
+  const rowGap = 10 * k
+  const runOf = (it: InfoItem): Run => ({ text: it.value, font: 'sans', size: 22 * k, weight: 600, color: K.meta })
+  const rows: { it: InfoItem; w: number }[][] = []
+  let row: { it: InfoItem; w: number }[] = []
+  let used = 0
   for (const it of items) {
-    strokeIcon(ctx, x - 24, mid - 12, 24, it.color, 2, ICONS[it.icon])
-    x -= 24 + 8
-    const run: Run = { text: it.value, font: 'sans', size: 22, weight: 600, color: K.meta }
-    const w = Math.min(runsWidth(rc, [run]), 380)
-    drawStack(rc, [{ runs: [run] }], { x, align: 'right', maxWidth: 380, middle: mid })
-    x -= w + 28
+    const w = Math.min(runsWidth(rc, [runOf(it)]), width - icon - 8 * k)
+    const need = icon + 8 * k + w + (row.length ? 28 * k : 0)
+    if (row.length && used + need > width) {
+      rows.push(row)
+      row = []
+      used = 0
+    }
+    row.push({ it, w })
+    used += icon + 8 * k + w + (row.length > 1 ? 28 * k : 0)
   }
-  return top + 32
+  if (row.length) rows.push(row)
+  if (!dry) {
+    rows.forEach((r, ri) => {
+      const mid = top + ri * (rowH + rowGap) + rowH / 2
+      let x = right
+      for (const { it, w } of r) {
+        strokeIcon(ctx, x - icon, mid - icon / 2, icon, it.color, 2, ICONS[it.icon])
+        x -= icon + 8 * k
+        drawStack(rc, [{ runs: [runOf(it)] }], { x, align: 'right', maxWidth: w + 1, middle: mid })
+        x -= w + 28 * k
+      }
+    })
+  }
+  return rows.length ? rows.length * rowH + (rows.length - 1) * rowGap : 0
 }
 
-/** Two-column grid of info items (first item top-right). Returns the grid's bottom. */
-export function drawInfoGrid(rc: RC, items: InfoItem[], right: number, width: number, top: number): number {
+/**
+ * Two-column grid of info items (first item top-right); long values wrap. `k` scales everything.
+ * With `dry` nothing is drawn. Returns the height used.
+ */
+export function infoGrid(rc: RC, items: InfoItem[], right: number, width: number, top: number, k = 1, dry = false): number {
   const { ctx } = rc
-  const colGap = 24
+  const colGap = 24 * k
   const colW = (width - colGap) / 2
-  const rowH = 74
-  const rowGap = 16
-  items.forEach((it, i) => {
-    const col = i % 2
-    const row = Math.floor(i / 2)
-    const cr = right - col * (colW + colGap)
-    const y = top + row * (rowH + rowGap)
-    ctx.fillStyle = it.color
-    ctx.beginPath()
-    ctx.arc(cr - 20, y + 20, 20, 0, Math.PI * 2)
-    ctx.fill()
-    strokeIcon(ctx, cr - 31, y + 9, 22, K.white, 2, ICONS[it.icon])
+  const r = 20 * k
+  const textW = colW - 2 * r - 14 * k
+  const rowGap = 16 * k
+  const linesOf = (it: InfoItem): Line[] => {
     const lines: Line[] = [
       {
         runs: [
-          { text: it.tr, font: 'sans', size: 16, color: K.grey },
-          { text: ' · ', font: 'sans', size: 16, color: K.grey },
-          { text: it.ar, font: 'sans', size: 16, color: K.grey },
+          { text: it.tr, font: 'sans', size: 16 * k, color: K.grey },
+          { text: ' · ', font: 'sans', size: 16 * k, color: K.grey },
+          { text: it.ar, font: 'sans', size: 16 * k, color: K.grey },
         ],
         lh: 1.3,
       },
-      { runs: [{ text: it.value, font: 'sans', size: 23, weight: 700, color: K.ink }], gap: 1, lh: 1.3 },
     ]
-    if (it.sub) lines.push({ runs: [{ text: it.sub, font: 'sans', size: 16, color: K.blue }], gap: 1, lh: 1.3 })
-    drawStack(rc, lines, { x: cr - 52, align: 'right', maxWidth: colW - 56, top: y - 2 })
-  })
-  const rows = Math.ceil(items.length / 2)
-  return top + rows * rowH + (rows - 1) * rowGap
+    const vSt = { font: 'sans' as const, size: 23 * k, weight: 700, color: K.ink }
+    wrap(rc, it.value, vSt, textW, 4).forEach((t, i) => lines.push({ runs: [{ ...vSt, text: t }], gap: i ? 0 : 1, lh: 1.3 }))
+    if (it.sub) {
+      const sSt = { font: 'sans' as const, size: 16 * k, weight: 400, color: K.blue }
+      wrap(rc, it.sub, sSt, textW, 3).forEach((t, i) => lines.push({ runs: [{ ...sSt, text: t }], gap: i ? 0 : 1, lh: 1.3 }))
+    }
+    return lines
+  }
+  let y = top
+  for (let i = 0; i < items.length; i += 2) {
+    const pair = items.slice(i, i + 2)
+    const blocks = pair.map(linesOf)
+    const h = Math.max(2 * r, ...blocks.map((b) => measureStack(rc, b, textW)))
+    if (!dry) {
+      pair.forEach((it, col) => {
+        const cr = right - col * (colW + colGap)
+        ctx.fillStyle = it.color
+        ctx.beginPath()
+        ctx.arc(cr - r, y + r, r, 0, Math.PI * 2)
+        ctx.fill()
+        strokeIcon(ctx, cr - r - 11 * k, y + r - 11 * k, 22 * k, K.white, 2, ICONS[it.icon])
+        drawStack(rc, blocks[col], { x: cr - 2 * r - 12 * k, align: 'right', maxWidth: textW, top: y - 2 * k })
+      })
+    }
+    y += h + (i + 2 < items.length ? rowGap : 0)
+  }
+  return y - top
 }
 
 // ----- team photos -------------------------------------------------------------------------
