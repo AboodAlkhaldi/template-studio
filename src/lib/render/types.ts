@@ -9,8 +9,7 @@ export const SIZES: Record<SizeKey, { w: number; h: number }> = {
 export type Img = HTMLImageElement | HTMLCanvasElement
 
 export interface Assets {
-  logo: HTMLImageElement // transparent emblem, original colours (every post has a light background)
-  logoGrey: HTMLCanvasElement // black-and-white copy (condolence)
+  logo: HTMLImageElement // transparent emblem, original colours — used on every post, condolence included
 }
 
 export interface FontFamilies {

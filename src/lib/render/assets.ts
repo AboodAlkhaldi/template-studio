@@ -1,4 +1,3 @@
-import { greyCopy } from './common'
 import type { Assets } from './types'
 
 export function loadImage(src: string): Promise<HTMLImageElement> {
@@ -17,7 +16,7 @@ export function loadAssets(): Promise<Assets> {
   if (!cached) {
     cached = (async () => {
       const logo = await loadImage('/brand/logo-emblem-transparent.png')
-      return { logo, logoGrey: greyCopy(logo) }
+      return { logo }
     })()
     cached.catch(() => {
       cached = null

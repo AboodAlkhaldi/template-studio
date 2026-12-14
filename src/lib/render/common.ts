@@ -145,15 +145,6 @@ function toGrey(src: HTMLCanvasElement) {
   g.putImageData(d, 0, 0)
 }
 
-export function greyCopy(img: HTMLImageElement): HTMLCanvasElement {
-  const c = document.createElement('canvas')
-  c.width = img.naturalWidth
-  c.height = img.naturalHeight
-  c.getContext('2d')!.drawImage(img, 0, 0)
-  toGrey(c)
-  return c
-}
-
 // ----- icons -------------------------------------------------------------------------------
 
 export function strokeIcon(ctx: CanvasRenderingContext2D, x: number, y: number, size: number, color: string, width: number, draw: (c: CanvasRenderingContext2D) => void) {
@@ -363,7 +354,7 @@ export const cityUpper = (rc: RC) => (rc.settings.city.trim() || 'Kütahya').toL
 export function drawLogoTab(rc: RC, tone: Tone) {
   const { ctx, W } = rc
   const c = chrome(rc.size)
-  const img = tone.grey ? rc.assets.logoGrey : rc.assets.logo
+  const img = rc.assets.logo // full colour on every post (the owner asked for it on condolences too)
   const lh = 100
   const lw = (img.width * lh) / img.height
   const name: Run = { text: orgAr(rc), font: 'cairo', size: 19, weight: 800, color: K.ink }
